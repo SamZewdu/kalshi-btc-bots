@@ -12,6 +12,14 @@ DigitalOcean is on hold (28 Dec 2026), so the Mac does the server's job while it
 - **Off, and undo everything:** `.venv/bin/python -m bot.mac remove`. Do this before the server takes over.
 - **Check on it:** `.venv/bin/python -m bot.mac status`
 
+**Backup of the bets:** once an hour the Mac saves the bots' bets, sliders and finished markets' prices to the `bets-backup` branch of this private repository. Every hourly version is kept. Sam's real trades and Obsidian pages aren't in it. The bots only ever run `main`, so these copies can't change them.
+
+To get the bets back, from the project folder (this puts them in a new folder, `restored`):
+
+```bash
+git fetch origin bets-backup && mkdir -p restored && git archive FETCH_HEAD | tar x -C restored
+```
+
 ## Order of work for the server
 
 1. **Repository (done).** The private repository `SamZewdu/kalshi-bots`. Past bets, real trades and Obsidian pages stay out of it.

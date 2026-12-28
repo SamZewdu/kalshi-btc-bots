@@ -48,3 +48,22 @@ def test_page_opens_once_the_old_one_closes(monkeypatch):
     monkeypatch.setattr(view, "serve", serve); view.start(); end = time.time()+3
     while not opened and time.time() < end: pass
     assert opened
+
+def test_backup_keeps_the_bets_and_nothing_private(tmp_path, monkeypatch):
+    run = lambda *a: mac.must(mac.sh(*a)); root, far, back = tmp_path/"r", tmp_path/"far.git", tmp_path/"back"; (root/"data"/"real").mkdir(parents=True); (root/"data"/"prices").mkdir(); run("git", "init", "-q", "-b", "main", str(root)); run("git", "init", "-q", "--bare", str(far))
+    monkeypatch.setattr(mac, "ROOT", root)
+    for k in ("user.name", "user.email"): run("git", "-C", str(root), "config", k, "x")
+    (root/".gitignore").write_text("data/\n"); (root/"code.py").write_text("1"); run("git", "-C", str(root), "add", "-A"); run("git", "-C", str(root), "commit", "-qm", "code"); before = mac.head(), run("git", "-C", str(root), "status", "--porcelain")
+    for f in ("paper_trades.csv", "real/kalshi_trades.csv", "real/x.csv", "live.csv", "prices/a.csv"): (root/"data"/f).write_text(f)
+    with pytest.raises(RuntimeError): mac.backup(str(far), lambda: False)
+    assert mac.sh("git", "-C", str(far), "rev-parse", "-q", "--verify", mac.BRANCH).returncode      # nothing left while it wasn't private
+    assert mac.backup(str(far), lambda: True) is True and mac.backup(str(far), lambda: True) is False
+    (root/"data"/"paper_trades.csv").write_text("more"); assert mac.backup(str(far), lambda: True) is True
+    assert run("git", "-C", str(far), "ls-tree", "-r", "--name-only", mac.BRANCH).split() == ["data/paper_trades.csv", "data/prices/a.csv"] and run("git", "-C", str(far), "rev-list", "--count", mac.BRANCH) == "2"
+    run("git", "clone", "-q", "-b", mac.BRANCH, str(far), str(back)); assert (back/"data"/"paper_trades.csv").read_text() == "more" and before == (mac.head(), run("git", "-C", str(root), "status", "--porcelain"))
+    run("git", "-C", str(root), "update-ref", "-d", mac.MINE); (root/"data"/"paper_trades.csv").write_text("new Mac"); assert mac.backup(str(far), lambda: True) and run("git", "-C", str(far), "rev-list", "--count", mac.BRANCH) == "3"
+
+def test_the_watcher_restarts_itself_when_it_changed(k, monkeypatch):
+    monkeypatch.setattr(mac, "head", lambda: "b"); monkeypatch.setattr(mac, "SELF", "older")
+    with pytest.raises(SystemExit): k.look()
+    assert k.made[0].returncode == -15 and len(k.made) == 1

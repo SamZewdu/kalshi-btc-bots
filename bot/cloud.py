@@ -56,7 +56,7 @@ class Door(view.Handler):
         try:
             if path == "/": return self.reply(page().encode(), "text/html; charset=utf-8")
             if path in STATIC: return self.reply((FILES/path[1:]).read_bytes(), STATIC[path])
-            if path == "/me": return self.reply(json.dumps(dict(place=PLACE, version=said("version"), failed=said("failed"))).encode())
+            if path == "/me": return self.reply(json.dumps(dict(place=PLACE, version=said("version"), failed=said("failed"), backup=said("backup"))).encode())
             if path == "/backup.zip": return self.reply(backup(), "application/zip")
         except (BrokenPipeError, ConnectionResetError): return
         super().do_GET()
