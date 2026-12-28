@@ -6,7 +6,7 @@ import copy, json, threading
 from .strategy import ROOT
 FILE, PAST = ROOT/"data"/"eagerness.json", ROOT/"bot"/"eager_past.json"
 NAMES, SHARE, NORMAL = ["Very careful", "Careful", "Normal", "Eager", "Very eager"], [1.5, 1.25, 1, .75, .5], 2
-BOTS, _lock = ("main", "chance", "coinbase", "late98", "limit", "dip"), threading.Lock()
+BOTS, _lock = ("main", "chance", "coinbase", "late98", "limit", "dip", "middle"), threading.Lock()
 
 def levels():
     """{bot: 0 to 4}. Anything missing or unreadable counts as Normal."""
@@ -38,11 +38,12 @@ def at(row): return row.get("eager") or NAMES[NORMAL]
 
 def choices(bot, cfg):
     """What each setting means and how it did on past markets, for the page."""
-    p = json.loads(PAST.read_text()); past = p[bot]; o = (cfg.get("chance_bot") or {}).get("min_edge_cents", 2); out = []
+    p = json.loads(PAST.read_text()); past = p.get(bot); o = (cfg.get("chance_bot") or {}).get("min_edge_cents", 2); out = []
     same = o == p["measured_with"]["edge"] if bot == "chance" else bot != "main" or [cfg["main_rule"], cfg["late_rule"]] == p["measured_with"]["rules"]      # your own rules may have changed since
     if bot == "dip": same = cfg["main_rule"] == p["measured_with"]["rules"][0] and {k: v for k, v in (cfg.get("dip_bot") or {}).items() if k != "enabled"} == p["measured_with"]["dip"]
     for i, share in enumerate(SHARE):
         does = f"Buys when its edge is {o*share:g}¢ or more" if bot == "chance" else "Needs its usual gap" if share == 1 else f"Needs {share:.0%} of its usual gap"
+        if not past: out.append(dict(name=NAMES[i], does=does, past="No past result: nobody recorded all seven exchanges' prices together, so only new bets can test it.")); continue
         r = past[i]; bets = f"about {r['per_day']:.0f} bets a day" if r["per_day"] >= 1.5 else "about 1 bet a day" if r["per_day"] >= .8 else f"about 1 bet every {1/r['per_day']:.0f} days"
         if not same: did = "Your rules have changed since this was measured, so there's no past result to show."
         elif "cents" not in r: did = f"On past markets: {bets}. How many offers would have filled can't be known."

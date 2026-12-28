@@ -11,9 +11,10 @@ RULES = dict(main_rule=dict(enabled=True, min_minutes_left=8, max_minutes_left=1
              late_rule=dict(enabled=True, min_minutes_left=1, max_minutes_left=5, max_multiplier=1.2, min_gap_dollars=300, min_gap_moves=1), price=dict(robinhood_offset=0))
 LATE_ONLY = copy.deepcopy(RULES); LATE_ONLY["main_rule"]["enabled"] = False
 # name: (title, what it does, whose BTC price, rules, most it may pay per contract, its switch in config.yaml)
-TESTS = {"today": ("Your rules on 27 Dec", "The main and late rules as you had them, with Robinhood's price. This is the yardstick for the other two.", "robinhood", RULES, 1, None),
+TESTS = {"today": ("Your rules on 27 Dec", "The main and late rules as you had them, with Robinhood's price. This is the yardstick for the others.", "robinhood", RULES, 1, None),
          "coinbase": ("Coinbase's price", "The same rules, with Coinbase's price in place of Robinhood's.", "coinbase", RULES, 1, "coinbase_price"),
-         "late98": ("Late trades at 98¢ or less", "Only the late rule, with Robinhood's price, and only when the contract costs 98¢ or less.", "robinhood", LATE_ONLY, .98, "late_price_limit")}
+         "late98": ("Late trades at 98¢ or less", "Only the late rule, with Robinhood's price, and only when the contract costs 98¢ or less.", "robinhood", LATE_ONLY, .98, "late_price_limit"),
+         "middle": ("Middle price", "The same rules, with the middle price of the seven exchanges behind Kalshi's price in place of Robinhood's. Started on 28 Dec 2026, later than the others.", "middle", RULES, 1, "middle_price")}
 
 def switched_on(cfg):
     o = cfg.get("rule_tests") or {}
@@ -58,7 +59,7 @@ def settle(rows):
 
 def page(rows):
     cash = lambda v: f"{'-' if v < 0 else '+'}${abs(v):,.2f}"; out = ["# Rule tests", "", f"Pretend money, separate from the [[Scoreboard]] and from each other. $10 a trade, one trade per market. Last update: {dt.datetime.now():%b %-d, %-I:%M %p}.", "",
-        "Two ideas from [[Rule ideas]], running next to your current rules. To switch one off, set it to `false` under `rule_tests` in `config.yaml`.", "", "| Test | Finished trades | Won | Needed to break even | Per contract | Profit |", "|---|---|---|---|---|---|"]
+        "Ideas running next to your current rules. To switch one off, set it to `false` under `rule_tests` in `config.yaml`.", "", "| Test | Finished trades | Won | Needed to break even | Per contract | Profit |", "|---|---|---|---|---|---|"]
     for k, t in TESTS.items():
         x = [r for r in rows if r["test"] == k and r["result"] and eager.at(r) == "Normal"]; n = len(x); f = lambda c: sum(float(r[c]) for r in x)
         out.append(f"| {t[0]} | {n} | " + (f"{sum(r['result'] == 'won' for r in x)/n:.1%} | {sum(float(r['cost'])+fee(float(r['cost'])) for r in x)/n:.1%} | {100*f('pnl')/f('contracts'):+.1f} cents | {cash(f('pnl'))} |" if n else "| | | |"))
@@ -80,8 +81,9 @@ def run(stop=None):
                 done = {r["test"] for r in rows if r["ticker"] == mk["ticker"]}; todo = [t for t in switched_on(load_config()) if t not in done]
                 if todo:
                     if time.time() - mk.get("move_at", 0) > 60: mk["move"] = feeds.usual_move(); mk["move_at"] = time.time()
-                    new = look(mk, todo)
-                    if new:
+                    for group in ([t for t in todo if t != "middle"], [t for t in todo if t == "middle"]):      # asking seven exchanges takes a moment, so the others look first
+                        new = look(mk, group) if group else []
+                        if not new: continue
                         rows += new; save(rows)
                         for r in new: print(f"  RULE TEST {r['test']}: {r['side']} x{r['contracts']} at {r['cost']} ({r['rule']}, gap ${r['gap']:+.0f})", flush=True)
         except Exception as e: print(f"  rule tests: {type(e).__name__}: {e}", flush=True); time.sleep(5)

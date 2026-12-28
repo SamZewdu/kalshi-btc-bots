@@ -41,9 +41,10 @@ limit_test:                 # separate paper test: name a price and wait, instea
   enabled: true             # results are on the "Limit order test" page in Obsidian
   wait_seconds: 60          # cancel the pretend order if it hasn't filled by then
 
-rule_tests:                 # two new rules tried on pretend money next to yours. They don't affect the rules above
-  enabled: true             # false turns both off. Results are on the "Rule tests" page in Obsidian
+rule_tests:                 # new rules tried on pretend money next to yours. They don't affect the rules above
+  enabled: true             # false turns them all off. Results are on the "Rule tests" page in Obsidian
   coinbase_price: true      # your rules, using Coinbase's price instead of Robinhood's
+  middle_price: true        # your rules, using the middle price of the seven exchanges behind Kalshi's price
   late_price_limit: true    # late rule only when the contract costs 98 cents or less
 
 chance_bot:                 # a second pretend bot, built like the one on GitHub. It doesn't affect the rules above

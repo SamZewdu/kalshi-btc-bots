@@ -9,7 +9,7 @@ LINES = ROOT/"data"/"view_lines.json"      # the live chart so far, so a restart
 WEIGHTS = json.loads((ROOT/"bot"/"chance_model.json").read_text())["weights"]
 CANDLES = "https://api.exchange.coinbase.com/products/BTC-USD/candles"
 BOTS = [("main", "Main bot", "Your rules, on Robinhood's price"), ("chance", "Chance bot", "Works out its own chance and buys when that beats the price"), ("coinbase", "Coinbase's price", "Your rules, but on Coinbase's price instead of Robinhood's"),
-        ("late98", "Late at 98¢ or less", "Only the late rule, and only at 98¢ or less"), ("limit", "Limit orders", "Offers a price and waits, instead of buying at once"), ("dip", "Dip bot", "The main bot's pick, bought only after its price drops"), ("solo", "Solo bot", "The main rule at Normal, locked. The one that may run on its own one day")]
+        ("late98", "Late at 98¢ or less", "Only the late rule, and only at 98¢ or less"), ("middle", "Middle price", "Your rules, on the middle price of Kalshi's seven exchanges"), ("limit", "Limit orders", "Offers a price and waits, instead of buying at once"), ("dip", "Dip bot", "The main bot's pick, bought only after its price drops"), ("solo", "Solo bot", "The main rule at Normal, locked. The one that may run on its own one day")]
 _lock, _live, _asked = threading.Lock(), {}, [0]      # the market on screen; when a page last asked
 _new, _count = threading.Condition(), [1]      # goes up each time there are new prices, so a page can wait for them instead of asking again and again
 
@@ -35,6 +35,8 @@ def bets():
     copy = [r for r in tests if r["test"] == "today" and r["result"]]; total = lambda x, k="pnl": sum(f(r[k]) for r in x); cash = lambda v: f"{'-' if v < 0 else '+'}${abs(v):,.2f}"
     versus = {"coinbase": f"Same rules on Robinhood's price: {cash(total(copy))}", "late98": f"Late rule with no price limit: {cash(total([r for r in copy if r['rule'] == 'late']))}",
               "limit": f"Buying at once on the same signals: {cash(total([r for r in lim if r['result']], 'now_pnl'))}", "dip": f"Buying all its picks at once: {cash(total([r for r in dips if r['result']], 'now_pnl'))}"}
+    mids = [r["entered"] for r in tests if r["test"] == "middle"]
+    if mids: versus["middle"] = f"Same rules on Robinhood's price since it started: {cash(total([r for r in copy if feeds.iso(r['entered']) >= feeds.iso(mids[0])-900]))}"
     return sorted(out, key=lambda b: b["at"]), versus
 
 def candles(a, b):
@@ -104,14 +106,16 @@ def solo_signal(o, m, price, age, b, now, stop=None):
     c = solo.checks(gap, left, t, cost); go = solo.happy({**c, "time_ok": True})
     return {**out, "need": round(solo.RULE["ahead"]*t["move"]*math.sqrt(left), 2), "gap_ok": c["gap_ok"], "price_ok": c["price_ok"], "state": "buy" if go and out["state"] == "wait" and not problem else out["state"]}
 
-def signals(cfg, m, rh, cb, b, now):
-    """Every bot's view of this second. rh and cb are (price, age in seconds)."""
+def signals(cfg, m, rh, cb, b, now, mid=None):
+    """Every bot's view of this second. rh, cb and mid are (price, age in seconds)."""
     from . import chance, dip, limit, paper, side, solo
     today, halt = dt.date.today(), "The STOP file is on" if stopped() else None; mine = paper.blocked(cfg, [t for t in ledger.read() if t["ticker"] != m["ticker"]], today)
     fixed = lambda rules: dict(copy.deepcopy(rules), money=dict(cfg["money"], dollars_per_trade=side.STAKE), safety=dict(max_quote_age_seconds=side.MAX_AGE, max_spread=side.SPREAD))
     out = dict(main=signal(eager.rules(cfg, "main"), m, *rh, b, now, halt or mine and f"The bot has hit its {mine}"), late98=signal(eager.rules(fixed(side.LATE_ONLY), "late98"), m, *rh, b, now, halt, .98), limit=signal(eager.rules(limit.test_config(cfg), "limit"), m, *rh, b, now, halt))
     dips = ledger.read(dip.CSV); why = paper.blocked(cfg, [r for r in dips if r["entered"] and r["ticker"] != m["ticker"]], today)
     out["dip"] = dip_signal(cfg, m, *rh, b, now, next((r for r in dips if r["ticker"] == m["ticker"]), None), halt or why and f"The bot has hit its {why}")
+    if mid: out["middle"] = signal(eager.rules(fixed(side.RULES), "middle"), m, *mid, b, now, halt, whose="One exchange")
+    elif m.get("middle"): out["middle"] = signal(eager.rules(fixed(side.RULES), "middle"), m, m["middle"][-1][1], 0, b, now, "Fewer than 5 of the 7 exchanges have a fresh price")
     if cb:
         out["coinbase"] = signal(eager.rules(fixed(side.RULES), "coinbase"), m, *cb, b, now, halt, whose="Coinbase"); o = eager.edge(chance.settings(cfg)); why = None if halt else chance.blocked(o, [r for r in ledger.read(chance.TRADES) if r["ticker"] != m["ticker"]], today)
         out["chance"] = chance_signal(o, m, *cb, b, now, WEIGHTS, halt or why and f"The bot has hit its {why}" )
@@ -136,16 +140,9 @@ def track_source(key):
         if m and now < m["close"]:
             try: add_price(m, key, feeds.source(key), now); m["sources_off"][key] = False
             except Exception as e:
-                m["sources_off"][key] = True; rest = told_to_wait(e)
+                m["sources_off"][key] = True; rest = feeds.told_to_wait(e)
                 if rest: pace = min(6, pace*2)      # it said we ask too often, so ask less often from now on
         time.sleep(rest or pace*(1 if not m else 2 if now-_asked[0] < 20 else 8))
-
-def told_to_wait(e):
-    """Seconds an exchange asked us to stay away, or 0."""
-    r = getattr(e, "response", None)
-    if r is None or r.status_code != 429: return 0
-    try: return max(5, min(900, int(r.headers.get("Retry-After", 60))))
-    except ValueError: return 60
 
 def add_price(m, key, price, now):
     line = m["sources"][key]; since = line[-1][0] if line else m["close"]-900
@@ -165,7 +162,7 @@ def average(m, now):
     start = math.ceil(m["close"]-900)
     for t in [*range(start, int(now), 2), now]:
         v = [p for L, K in zip(lines, keys) if (p := at(L, K, t)) is not None]
-        if len(v) >= 5: mean.append([round(t, 1), round(sum(v)/len(v), 2)]); middle.append([t, statistics.median(v)])
+        if len(v) >= 5: mean.append([round(t, 1), round(sum(v)/len(v), 2)]); middle.append([round(t, 1), round(statistics.median(v), 2)])
     return mean, middle
 
 def new_market(o):
@@ -203,7 +200,7 @@ def follow():
                 except Exception: pass      # the AI does without it for a moment
                 try: ai.watch(m, b, now)
                 except Exception as e: m["ai"] = dict(at=now, problem="Something went wrong, trying again"); print(f"  AI: {type(e).__name__}: {e}", flush=True)
-                _live["signals"] = signals(cfg, m, (p, now-at), (m["coinbase"][-1][1], now-m["coinbase_at"]) if m.get("coinbase_at") else None, b, now)
+                _live["signals"] = signals(cfg, m, (p, now-at), (m["coinbase"][-1][1], now-m["coinbase_at"]) if m.get("coinbase_at") else None, b, now, (q[0], now-q[1]) if (q := feeds.middle(ask=False))[0] else None)
         except Exception as e: _live["problem"] = f"{type(e).__name__}"
         else: _live.pop("problem", None)
         if m and time.time()-saved > 5:
@@ -214,15 +211,15 @@ def follow():
 
 def state():
     _asked[0] = time.time(); every, versus = bets(); seen = BEAT.stat().st_mtime if BEAT.exists() else 0; c = load_config(); on = seen > time.time()-60; o = c.get("rule_tests") or {}
-    running = dict(main=True, chance=(c.get("chance_bot") or {}).get("enabled"), limit=(c.get("limit_test") or {}).get("enabled"), coinbase=o.get("enabled") and o.get("coinbase_price"), late98=o.get("enabled") and o.get("late_price_limit"), dip=(c.get("dip_bot") or {}).get("enabled"), solo=(c.get("solo_bot") or {}).get("enabled"))
+    running = dict(main=True, chance=(c.get("chance_bot") or {}).get("enabled"), limit=(c.get("limit_test") or {}).get("enabled"), coinbase=o.get("enabled") and o.get("coinbase_price"), late98=o.get("enabled") and o.get("late_price_limit"), middle=o.get("enabled") and o.get("middle_price"), dip=(c.get("dip_bot") or {}).get("enabled"), solo=(c.get("solo_bot") or {}).get("enabled"))
     level = eager.levels(); names = []; m = _live.get("market"); a, b = c["main_rule"], c["late_rule"]; span = lambda r: [r["max_minutes_left"], r["min_minutes_left"]]; frozen = [[11, 8], [5, 1]]
-    windows = dict(main=[span(r) for r in (a, b) if r["enabled"]], chance=[[14, 0.75]], coinbase=frozen, late98=[[5, 1]], limit=[[11, 8], [5, 2]], dip=[[a["max_minutes_left"], 1 if ((_live.get("signals") or {}).get("dip") or {}).get("phase") == "dip" else a["min_minutes_left"]]], solo=[[11, 7.75]])
+    windows = dict(main=[span(r) for r in (a, b) if r["enabled"]], chance=[[14, 0.75]], coinbase=frozen, middle=frozen, late98=[[5, 1]], limit=[[11, 8], [5, 2]], dip=[[a["max_minutes_left"], 1 if ((_live.get("signals") or {}).get("dip") or {}).get("phase") == "dip" else a["min_minutes_left"]]], solo=[[11, 7.75]])
     for k, name, what in BOTS:
         d = [x for x in every if x["bot"] == k and x["result"] in ("won", "lost")]; n = len(d); split = {}
         for x in d: z = split.setdefault(x["eager"], dict(n=0, won=0, profit=0)); z["n"] += 1; z["won"] += x["result"] == "won"; z["profit"] = round(z["profit"]+x["pnl"], 2)
         names.append(dict(key=k, name=name, what=what, on=bool(running[k]), versus=versus.get(k, "") if n and set(split) == {"Normal"} else "", eager=level.get(k, 0), choices=eager.choices(k, c) if k in level else solo.CHOICES, split=split, windows=windows[k], finished=n, won=sum(b["result"] == "won" for b in d), profit=round(sum(b["pnl"] for b in d), 2),
                           needed=statistics.mean(b["price"]+(0 if k == "limit" else fee(b["price"])) for b in d) if n else None))
-    return dict(now=time.time(), n=_count[0], running=on, seen=seen, stopped=stopped(), market=m and {k: v for k, v in m.items() if k not in ("minutes", "middle", "mids", "tape", "ai_was")}, exchanges=[["coinbase", "Coinbase"]]+[[k, x[0]] for k, x in feeds.SOURCES.items()], signals=_live.get("signals") or {}, problem=_live.get("problem"), bots=names, bets=every)
+    return dict(now=time.time(), n=_count[0], running=on, seen=seen, stopped=stopped(), market=m and {k: v for k, v in m.items() if k not in ("minutes", "mids", "tape", "ai_was")}, exchanges=[["coinbase", "Coinbase"]]+[[k, x[0]] for k, x in feeds.SOURCES.items()], signals=_live.get("signals") or {}, problem=_live.get("problem"), bots=names, bets=every)
 
 def sharing():
     try: return bool((load_config().get("other_devices") or {}).get("can_look"))

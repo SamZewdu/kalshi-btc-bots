@@ -1,5 +1,6 @@
 """Live prices. Read-only public endpoints: nothing here logs in or can place an order."""
-import datetime as dt, math, statistics, requests
+import datetime as dt, math, statistics, time, requests
+from concurrent.futures import ThreadPoolExecutor, wait
 KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
 RH_QUOTE = "https://api.robinhood.com/marketdata/forex/quotes/3d961844-d360-45fc-989b-f6fca761d511/"
 COINBASE = "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
@@ -17,7 +18,9 @@ def robinhood():
     j = _get(RH_QUOTE); return float(j["mark_price"]), iso(j["updated_at"])
 
 def coinbase():
-    j = _get(COINBASE); return float(j["price"]), iso(j["time"])
+    j = _get(COINBASE); x = _seen["coinbase"] = float(j["price"]), iso(j["time"]); return x
+
+_seen, _rest, _asking, _pool = {}, {}, {}, ThreadPoolExecutor(7)      # each exchange's latest (price, time), when it may be asked again, and the questions still open
 
 # The exchanges whose order books make up Kalshi's Bitcoin price, from CF Benchmarks' list of 24 Aug 2026. Coinbase is the seventh.
 _mid = lambda bid, ask: (float(bid)+float(ask))/2
@@ -30,7 +33,28 @@ SOURCES = {"kraken": ("Kraken", "https://api.kraken.com/0/public/Ticker?pair=XBT
 
 def source(key):
     """One exchange's price now: halfway between its best buy and sell offers."""
-    _, url, price = SOURCES[key]; return price(_get(url))
+    _, url, price = SOURCES[key]
+    try: p = price(_get(url))
+    except Exception as e: _rest[key] = time.time()+told_to_wait(e); raise
+    _seen[key] = p, time.time(); return p
+
+def told_to_wait(e):
+    """Seconds an exchange asked us to stay away, or 0."""
+    r = getattr(e, "response", None)
+    if r is None or r.status_code != 429: return 0
+    try: return max(5, min(900, int(r.headers.get("Retry-After", 60))))
+    except ValueError: return 60
+
+def middle(ask=True):
+    """The middle price of the exchanges behind Kalshi's price: (price, time of the oldest one used). One stuck or odd exchange can't move it much.
+    Needs at least 5 of the 7, none older than 5 seconds, or it gives (None, 0). Prices the dashboard just fetched are used again, so nobody is asked twice."""
+    keys, now = ["coinbase", *SOURCES], time.time()
+    if ask:
+        for k in keys:
+            if now-_seen.get(k, (0, 0))[1] > 3 and now >= _rest.get(k, 0) and (k not in _asking or _asking[k].done()): _asking[k] = _pool.submit(coinbase) if k == "coinbase" else _pool.submit(source, k)
+        wait([f for f in _asking.values() if not f.done()], timeout=1.5)      # a slow exchange is left out, not waited for
+    now = time.time(); x = [_seen[k] for k in keys if k in _seen and now-_seen[k][1] <= 5]
+    return (round(statistics.median(p for p, _ in x), 2), min(t for _, t in x)) if len(x) >= 5 else (None, 0)
 
 def source_history(key, a, b):
     """That exchange's own price at the end of each minute from a to b. LMAX Digital doesn't publish one."""

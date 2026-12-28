@@ -61,6 +61,25 @@ def test_rule_tests():
     assert go("late98", 50310, 50300, 4, .98)["cost"] == .98 and go("late98", 50310, 50300, 4, .981) is None and go("today", 50310, 50300, 4, .995)["rule"] == "late"
     assert go("late98", 50065, 50055, 9, .75) is None                                                                # no main rule in the 98 cent test
     assert side.switched_on({}) == [] and side.switched_on(dict(rule_tests=dict(enabled=True, coinbase_price=True, late_price_limit=False))) == ["today", "coinbase"]
+def test_middle_price(monkeypatch):
+    """A stuck exchange can't move it, a slow or silent one is left out, and with fewer than 5 fresh prices there is no price and no bet."""
+    from bot import feeds, side; import time, types
+    for k in ("_seen", "_rest", "_asking"): monkeypatch.setattr(feeds, k, {})
+    now = time.time(); says = dict(kraken=50003, bitstamp=50001, gemini=49930, cryptocom=50010, bullish=50150, lmax=50002); asked = []
+    def get(url, **p):
+        if url == feeds.COINBASE: return dict(price="50000", time=dt.datetime.fromtimestamp(time.time(), dt.timezone.utc).isoformat())
+        k = next(k for k, s in feeds.SOURCES.items() if s[1] == url); asked.append(k)
+        if says[k] is None: e = requests_error(429); raise e
+        return says[k]
+    def requests_error(code): e = feeds.requests.HTTPError(); e.response = types.SimpleNamespace(status_code=code, headers={"Retry-After": "30"}); return e
+    monkeypatch.setattr(feeds, "_get", get); monkeypatch.setattr(feeds, "SOURCES", {k: (v[0], v[1], float) for k, v in feeds.SOURCES.items()})
+    p, at = feeds.middle(); assert p == 50002 and time.time()-at < 5 and len(asked) == 6
+    assert feeds.middle()[0] == 50002 and len(asked) == 6      # fresh prices aren't asked for again
+    feeds._seen.clear(); says["bullish"] = says["gemini"] = None; assert feeds.middle()[0] == 50002; feeds._seen.clear(); n = len(asked); feeds.middle(); assert len(asked) == n+4      # told to wait, so those two are left alone
+    feeds._seen.clear(); says["kraken"] = None; assert feeds.middle() == (None, 0)
+    monkeypatch.setattr(feeds, "robinhood", lambda: (50000, time.time())); monkeypatch.setattr(feeds, "book", lambda t: dict(up=[(.75, 1000)], down=[(.26, 1000)])); mk = dict(ticker="X", close_ts=time.time()+540, target=49900, move=20)
+    assert [r["test"] for r in side.look(mk, ["today", "middle"])] == ["today"] and side.look(mk, ["middle"]) == []
+    monkeypatch.setattr(feeds, "middle", lambda ask=True: (50002, time.time())); r = side.look(mk, ["middle"])[0]; assert (r["side"], r["btc"], r["gap"], r["cost"]) == ("up", 50002, 102, .75)
 def test_rule_tests_settle(tmp_path, monkeypatch):
     from bot import side, feeds
     monkeypatch.setattr(side, "CSV", tmp_path/"r.csv"); monkeypatch.setattr(side, "PAGE", tmp_path/"r.md"); monkeypatch.setattr(feeds, "result", lambda t: ("yes", 50100))
@@ -149,7 +168,7 @@ def test_kalshis_exchanges(monkeypatch, tmp_path):
     m["path"] = [[250, 104]]; view.keep_lines(m); again = view.new_market(o); assert again["sources"] == m["sources"] and again["path"] == m["path"] and view.new_market(dict(o, ticker="U"))["path"] == []
 def test_eager_setting():
     """Unreadable or odd settings count as Normal, and only a real bot and setting can be saved."""
-    assert set(eager.levels().values()) == {2}; eager.save("main", 4); assert eager.levels() == dict(main=4, chance=2, coinbase=2, late98=2, limit=2, dip=2) and eager.name("main") == "Very eager" and eager.name("today") == "Normal"
+    assert set(eager.levels().values()) == {2}; eager.save("main", 4); assert eager.levels() == dict(main=4, chance=2, coinbase=2, late98=2, limit=2, dip=2, middle=2) and eager.name("main") == "Very eager" and eager.name("today") == "Normal"
     for bot, level in (("main", 5), ("main", -1), ("main", True), ("main", "4"), ("main", 1.0), ("today", 3), ("../x", 3)):
         with pytest.raises(ValueError): eager.save(bot, level)
     for bad in ("[1]", "{", "3", '{"main": 9, "limit": "4", "chance": 1}'): eager.FILE.write_text(bad); assert eager.levels()["main"] == 2 and eager.levels()["limit"] == 2
@@ -172,11 +191,11 @@ def test_page_agrees_with_every_bot(monkeypatch, tmp_path):
     from bot import view, side, limit, chance, strategy; import random; random.seed(2); cfg = load_config(); cfg["money"]["dollars_per_trade"] = 10; monkeypatch.setattr(ledger, "read", lambda p=None: []); monkeypatch.setattr(strategy, "ROOT", tmp_path); seen = {}
     for n in range(2500):
         if n % 50 == 0: [eager.save(k, random.randrange(5)) for k in eager.BOTS]
-        left, gap, up, move = random.uniform(.2, 15), random.choice([random.uniform(-150, 150), random.uniform(-600, 600)]), round(random.uniform(.03, .97), 3), random.uniform(5, 60); rh, cb = 50000+gap, 50000+gap-random.uniform(0, 12)
-        b = dict(up=[(up, 5000)], down=[(round(1.01-up, 4), 5000)]); now = 1e9; m = dict(ticker="X", target=50000, close=now+left*60, move=move); s = view.signals(cfg, m, (rh, 1), (cb, 1), b, now); u, d = paper.fill(b["up"], 10), paper.fill(b["down"], 10)
+        left, gap, up, move = random.uniform(.2, 15), random.choice([random.uniform(-150, 150), random.uniform(-600, 600)]), round(random.uniform(.03, .97), 3), random.uniform(5, 60); rh, cb, md = 50000+gap, 50000+gap-random.uniform(0, 12), 50000+gap-random.uniform(0, 12)
+        b = dict(up=[(up, 5000)], down=[(round(1.01-up, 4), 5000)]); now = 1e9; m = dict(ticker="X", target=50000, close=now+left*60, move=move); s = view.signals(cfg, m, (rh, 1), (cb, 1), b, now, (md, 1)); u, d = paper.fill(b["up"], 10), paper.fill(b["down"], 10)
         o = eager.edge(chance.settings(cfg)); z = strategy.moves(cb-50000, move, left)*(1 if cb > 50000 else -1); mid = (up+1-b["down"][0][0])/2
         bots = dict(main=decide(eager.rules(cfg, "main"), rh, 50000, left, u[1], d[1], move)[0], limit=decide(eager.rules(limit.test_config(cfg), "limit"), rh, 50000, left, u[1], d[1], move)[0], chance=chance.choose(chance.chance(z, left, mid, view.WEIGHTS), cb-50000, u, d, o)[0] if .75 <= left <= 14 else None)
-        for t in ("coinbase", "late98"): r = side.pick(t, dict(robinhood=rh, coinbase=cb), 50000, left, u, d, move); bots[t] = r and r["side"]
+        for t in ("coinbase", "late98", "middle"): r = side.pick(t, dict(robinhood=rh, coinbase=cb, middle=md), 50000, left, u, d, move); bots[t] = r and r["side"]
         for k, buys in bots.items(): assert (s[k]["state"] == "buy") == bool(buys) and (not buys or s[k]["side"] == buys), (k, left, gap, up, move); seen[k] = seen.get(k, 0)+bool(buys)
     assert min(seen.values()) >= 15, seen
 def test_only_this_page_can_move_a_slider():
@@ -257,8 +276,8 @@ def test_average_of_the_exchanges():
     assert [105, 117.0] in view.average(m, 105)[0] and view.average(m, 130)[0][-1][0] <= 110+25+2 and view.average(m, 300)[0][-1][0] < 140      # an old price stops counting
     m["sources"].pop("a"); assert view.average(m, 110) == ([], [])
 def test_waits_when_told_to():
-    from bot import view; import requests
-    r = requests.Response(); r.status_code = 429; r.headers["Retry-After"] = "487"; assert view.told_to_wait(requests.HTTPError(response=r)) == 487 and view.told_to_wait(ValueError()) == 0; r.status_code = 500; assert view.told_to_wait(requests.HTTPError(response=r)) == 0
+    from bot import feeds; import requests
+    r = requests.Response(); r.status_code = 429; r.headers["Retry-After"] = "487"; assert feeds.told_to_wait(requests.HTTPError(response=r)) == 487 and feeds.told_to_wait(ValueError()) == 0; r.status_code = 500; assert feeds.told_to_wait(requests.HTTPError(response=r)) == 0
 def test_buying_and_selling_side(monkeypatch):
     from bot import feeds
     monkeypatch.setattr(feeds, "_get", lambda u, **p: [dict(trade_id=9, side="sell", size="2", time="2026-12-28T03:44:14Z"), dict(trade_id=8, side="buy", size="1", time="2026-12-28T03:44:13Z")] if not p.get("before") else []); x, n = feeds.trades(); assert [a[1:] for a in x] == [[-1, 1.0], [1, 2.0]] and n == 9 and feeds.trades(9) == ([], 9)
