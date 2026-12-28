@@ -9,6 +9,7 @@ from .strategy import ROOT
 FILES, HEADER = ROOT/"bot"/"cloud_files", "Tailscale-User-Login"
 STATIC = {"/icon.png": "image/png", "/app.webmanifest": "application/manifest+json"}
 KEEP = [("data", "*.csv"), ("data", "*.json"), ("vault", "**/*.md"), ("vault", "**/*.svg")]      # what goes in the backup
+PLACE = "the server"      # what the page calls the computer it runs on
 SET, _lock, _seen = {}, threading.Lock(), dict(key=None, state=None)
 
 def settings(env=os.environ):
@@ -55,7 +56,7 @@ class Door(view.Handler):
         try:
             if path == "/": return self.reply(page().encode(), "text/html; charset=utf-8")
             if path in STATIC: return self.reply((FILES/path[1:]).read_bytes(), STATIC[path])
-            if path == "/me": return self.reply(json.dumps(dict(version=said("version"), failed=said("failed"))).encode())
+            if path == "/me": return self.reply(json.dumps(dict(place=PLACE, version=said("version"), failed=said("failed"))).encode())
             if path == "/backup.zip": return self.reply(backup(), "application/zip")
         except (BrokenPipeError, ConnectionResetError): return
         super().do_GET()
@@ -79,7 +80,7 @@ def start(port=None):
 
 def main():
     from . import paper
-    SET.update(settings()); (ROOT/"data").mkdir(exist_ok=True); view.start = start
+    SET.update(settings()); (ROOT/"data").mkdir(exist_ok=True); paper.only_one(); view.start = start
     try: paper.run()
     except KeyboardInterrupt: print("\nStopped.")
 

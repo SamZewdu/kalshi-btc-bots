@@ -1,7 +1,15 @@
 """Watch the live market and record pretend trades at prices that were really on offer. Places no orders."""
-import datetime as dt, time
+import datetime as dt, fcntl, time
 from . import eager, feeds, ledger
-from .strategy import load_config, decide, fee, moves, needed, stopped
+from .strategy import ROOT, load_config, decide, fee, moves, needed, stopped
+
+def only_one(path=ROOT/"data"/"running.lock"):
+    """Two copies would bet twice in the same files, so a second one refuses to start. Keep what this returns: the lock lasts as long as it does."""
+    f = open(path, "a")
+    try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: raise SystemExit("The bots are already running, so this copy didn't start.")
+    _held.append(f); return f
+_held = []
 
 def fill(asks, dollars):
     """Walk the real order book and return (contracts, average cost) for this many dollars."""

@@ -299,9 +299,15 @@ def serve(port=PORT):
     threading.Thread(target=let_others_look, daemon=True).start(); ai.start(); return s
 
 def start():
-    """Called by the bot. If a page server is already running, that one keeps working."""
+    """Called by the bot. If another page server is already running, that one keeps working, and this one takes over when it closes."""
+    def wait():
+        while True:
+            time.sleep(5)
+            try: s = serve()
+            except OSError: continue
+            print(f"See the bots at http://localhost:{PORT}", flush=True); return s.serve_forever()
     try: s = serve()
-    except OSError: print(f"The bot page is already open at http://localhost:{PORT}", flush=True); return
+    except OSError: print(f"The bot page is already open at http://localhost:{PORT}", flush=True); threading.Thread(target=wait, daemon=True).start(); return
     threading.Thread(target=s.serve_forever, daemon=True).start(); print(f"See the bots at http://localhost:{PORT}", flush=True)
 
 def run(show=True):

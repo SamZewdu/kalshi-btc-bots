@@ -1,7 +1,8 @@
 import sys
 cmd = sys.argv[1] if len(sys.argv) > 1 else ""
 if cmd == "paper":
-    from .paper import run
+    from .paper import only_one, run
+    only_one()
     try: run(float(sys.argv[2]) if len(sys.argv) > 2 else None)
     except KeyboardInterrupt: print("\nStopped.")
 elif cmd == "backtest":

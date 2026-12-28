@@ -4,7 +4,15 @@ Practice bets only. No Kalshi login goes on the server. Only Sam can open the pa
 
 **How it fits together:** a small DigitalOcean server runs the bots. Tailscale, a private connection between Sam's own devices, is the only way to reach it: nothing is open to the internet. The server looks at the private GitHub repository every minute, tests any new version, and starts it. If the new one doesn't stay up, the old one comes back.
 
-## Order of work
+## For now: on Sam's Mac
+
+DigitalOcean is on hold (28 Dec 2026), so the Mac does the server's job while it's open and awake. `bot/mac.py` runs the bots in the background, restarts them, picks up new versions committed in this folder once their tests pass, and opens the page to Sam's own devices through Tailscale.
+
+- **On:** stop any bots in Terminal, then `.venv/bin/python -m bot.mac install`
+- **Off, and undo everything:** `.venv/bin/python -m bot.mac remove`. Do this before the server takes over.
+- **Check on it:** `.venv/bin/python -m bot.mac status`
+
+## Order of work for the server
 
 1. **Repository (done).** The private repository `SamZewdu/kalshi-bots`. Past bets, real trades and Obsidian pages stay out of it.
 2. **Free price check (done).** All prices loaded from a GitHub computer. DigitalOcean's addresses differ, so step 6 checks again.
