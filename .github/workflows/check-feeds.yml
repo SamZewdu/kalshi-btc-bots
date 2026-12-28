@@ -1,0 +1,13 @@
+name: Do the prices load from a cloud computer?
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx install uv
+      - run: uv sync --frozen
+      - run: uv run --frozen python -m deploy.check_feeds

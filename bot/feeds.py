@@ -1,0 +1,80 @@
+"""Live prices. Read-only public endpoints: nothing here logs in or can place an order."""
+import datetime as dt, math, statistics, requests
+KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
+RH_QUOTE = "https://api.robinhood.com/marketdata/forex/quotes/3d961844-d360-45fc-989b-f6fca761d511/"
+COINBASE = "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
+_s = requests.Session()
+
+def _get(url, **p):
+    try: r = _s.get(url, params=p, timeout=5)
+    except requests.ConnectionError: r = _s.get(url, params=p, timeout=5)      # the first call after the Mac sleeps finds a dead connection, so try once more
+    r.raise_for_status(); return r.json()
+
+def iso(s): return dt.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+
+def robinhood():
+    """(price, time of quote). Price is Robinhood's mark, the number shown on the chart."""
+    j = _get(RH_QUOTE); return float(j["mark_price"]), iso(j["updated_at"])
+
+def coinbase():
+    j = _get(COINBASE); return float(j["price"]), iso(j["time"])
+
+# The exchanges whose order books make up Kalshi's Bitcoin price, from CF Benchmarks' list of 24 Aug 2026. Coinbase is the seventh.
+_mid = lambda bid, ask: (float(bid)+float(ask))/2
+SOURCES = {"kraken": ("Kraken", "https://api.kraken.com/0/public/Ticker?pair=XBTUSD", lambda j: _mid(*(next(iter(j["result"].values()))[k][0] for k in "ba"))),
+           "bitstamp": ("Bitstamp", "https://www.bitstamp.net/api/v2/ticker/btcusd/", lambda j: _mid(j["bid"], j["ask"])),
+           "gemini": ("Gemini", "https://api.gemini.com/v1/pubticker/btcusd", lambda j: _mid(j["bid"], j["ask"])),
+           "cryptocom": ("Crypto.com", "https://api.crypto.com/exchange/v1/public/get-tickers?instrument_name=BTC_USD", lambda j: _mid(j["result"]["data"][0]["b"], j["result"]["data"][0]["k"])),
+           "bullish": ("Bullish", "https://api.exchange.bullish.com/trading-api/v1/markets/BTCUSD/tick", lambda j: _mid(j["bestBid"], j["bestAsk"])),
+           "lmax": ("LMAX Digital", "https://public-data-api.london-digital.lmax.com/v1/orderbook/btc-usd", lambda j: _mid(j["bids"][0]["price"], j["asks"][0]["price"]))}
+
+def source(key):
+    """One exchange's price now: halfway between its best buy and sell offers."""
+    _, url, price = SOURCES[key]; return price(_get(url))
+
+def source_history(key, a, b):
+    """That exchange's own price at the end of each minute from a to b. LMAX Digital doesn't publish one."""
+    z = lambda t: dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    if key == "kraken": x = [(r[0], r[4]) for r in next(iter(_get("https://api.kraken.com/0/public/OHLC", pair="XBTUSD", interval=1, since=int(a)-120)["result"].values()))]
+    elif key == "bitstamp": x = [(r["timestamp"], r["close"]) for r in _get("https://www.bitstamp.net/api/v2/ohlc/btcusd/", step=60, limit=18)["data"]["ohlc"]]
+    elif key == "gemini": x = [(r[0]/1000, r[4]) for r in _get("https://api.gemini.com/v2/candles/btcusd/1m")]
+    elif key == "cryptocom": x = [(r["t"]/1000, r["c"]) for r in _get("https://api.crypto.com/exchange/v1/public/get-candlestick", instrument_name="BTC_USD", timeframe="1m", count=18)["result"]["data"]]
+    elif key == "bullish": x = [(int(r["createdAtTimestamp"])/1000, r["close"]) for r in _get("https://api.exchange.bullish.com/trading-api/v1/markets/BTCUSD/candle", **{"createdAtDatetime[gte]": z(a-60), "createdAtDatetime[lte]": z(b), "timeBucket": "1m"})]
+    else: x = []
+    return sorted([float(t)+60, float(p)] for t, p in x if a <= float(t)+60 <= b)
+
+def kalshi_line(ticker, since):
+    """BTC as Kalshi's own chart shows it: [time, price] for every second. Each point is the average of the past 60 seconds of the CF Benchmarks price, and the last one before the close decides the bet."""
+    j = _get(f"{KALSHI}/live_data/events/{ticker.rsplit('-', 1)[0]}")["live_data"]["details"]["timeseries"]
+    return [[x["t"]/1000, round(x["v"], 2)] for x in j if x["t"]/1000 >= since]
+
+def minutes():
+    """Coinbase's past few hours: [end of the minute, price, BTC traded]. The last one is still going."""
+    return [[x[0]+60, float(x[4]), float(x[5])] for x in sorted(_get("https://api.exchange.coinbase.com/products/BTC-USD/candles", granularity=60))]
+
+def trades(after=0):
+    """Coinbase's latest trades, newer than trade number `after`: ([time, 1 if someone bought or -1 if someone sold, size], the newest number). Coinbase names the side that was waiting, so a "sell" is somebody buying."""
+    x = _get("https://api.exchange.coinbase.com/products/BTC-USD/trades", limit=1000, **({"before": after} if after else {})); return [[iso(t["time"]), 1 if t["side"] == "sell" else -1, float(t["size"])] for t in reversed(x)], x[0]["trade_id"] if x else after
+
+def usual_move(past=None):
+    """Dollars BTC normally moves in one minute, from the past hour of Coinbase prices. The backtest measures it the same way."""
+    c = [x[1] for x in (past or minutes())[-62:-1]]
+    return statistics.stdev(math.log(b / a) for a, b in zip(c, c[1:])) * c[-1]
+
+def open_market():
+    """The 15-minute BTC market trading now, or None between markets."""
+    now = dt.datetime.now(dt.timezone.utc).timestamp()
+    for m in _get(f"{KALSHI}/markets", series_ticker="KXBTC15M", status="open", limit=5)["markets"]:
+        if m.get("floor_strike") and iso(m["open_time"]) <= now < iso(m["close_time"]):
+            return dict(ticker=m["ticker"], target=float(m["floor_strike"]), close_ts=iso(m["close_time"]),
+                        yes_bid=float(m["yes_bid_dollars"]), yes_ask=float(m["yes_ask_dollars"]))
+
+def book(ticker):
+    """Price and size someone could really buy at. Buying YES fills against NO bids, and the reverse."""
+    b = _get(f"{KALSHI}/markets/{ticker}/orderbook", depth=20)["orderbook_fp"]
+    asks = lambda bids: sorted((round(1 - float(p), 4), float(n)) for p, n in bids or [])
+    return dict(up=asks(b.get("no_dollars")), down=asks(b.get("yes_dollars")))
+
+def result(ticker):
+    m = _get(f"{KALSHI}/markets/{ticker}")["market"]
+    return (m.get("result") or None), m.get("expiration_value")

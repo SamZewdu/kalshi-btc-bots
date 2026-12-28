@@ -1,0 +1,319 @@
+import copy, datetime as dt, pytest
+from bot.strategy import decide, load_config, fee
+from bot import paper, ledger, eager
+@pytest.fixture(autouse=True)
+def _own_files(tmp_path, monkeypatch):      # so the tests don't depend on, or change, your sliders and the AI's log
+    from bot import ai
+    monkeypatch.setattr(eager, "FILE", tmp_path/"eager.json"); ai._mind.clear()
+    for k, f in dict(LOG="ai_log.csv", SIGNS="signs.csv", WAITING="ai_waiting.json", PAGE="AI.md").items(): monkeypatch.setattr(ai, k, tmp_path/f)
+C = load_config(); C["main_rule"].update(min_minutes_left=8, max_minutes_left=11, min_multiplier=1.2, min_gap_dollars=100)
+C["late_rule"].update(min_minutes_left=1, max_minutes_left=5, max_multiplier=1.2, min_gap_dollars=300); C["price"]["robinhood_offset"] = 0; C["main_rule"]["min_gap_moves"] = C["late_rule"]["min_gap_moves"] = 0      # so the tests don't depend on your settings
+C["money"].update(dollars_per_trade=10, max_loss_per_day=50, max_trades_per_day=3)
+def go(gap, left, up=.7, down=.3): return decide(C, 50000+gap, 50000, left, up, down)[:2]
+def test_main():
+    assert go(120, 10) == ("up", "main"); assert go(-120, 10, .3, .7) == ("down", "main")
+    assert go(99, 10) == (None, None); assert go(120, 7.9) == (None, None); assert go(120, 11.1) == (None, None)
+    assert go(500, 10, .84) == (None, None)            # below 1.2x, too early for the late rule
+def test_high_multiplier_alone_is_not_enough(): assert go(20, 10, .5) == (None, None)
+def test_late():
+    assert go(300, 4, .97) == ("up", "late"); assert go(299, 4, .97) == (None, None); assert go(300, 5.1, .97) == (None, None)
+    assert go(300, .5, .97) == (None, None); assert go(300, 4, .7) == (None, None)
+def test_offset():
+    c = copy.deepcopy(C); c["price"]["robinhood_offset"] = 30; assert decide(c, 50120, 50000, 10, .7, .3)[0] is None
+def test_fill_walks_the_book():
+    n, c = paper.fill([(.5, 10), (.6, 100)], 10); assert n == pytest.approx(18.33, abs=.01) and c == pytest.approx(10/18.333, abs=.001)
+    assert paper.fill([(.5, 1)], 10) == (0, None)
+def T(**k): return {**dict(ticker="X", entered=dt.datetime.now().astimezone().isoformat(), side="up", contracts="10", cost="0.8", fee="0.11", result="", pnl="", rule="main"), **k}
+def test_settle():
+    assert ledger.settle(T(), "yes")["pnl"] == 1.89; assert ledger.settle(T(), "no")["pnl"] == -8.11; assert ledger.settle(T(side="down"), "no")["result"] == "won"
+def test_limits():
+    d = dt.date.today(); assert paper.blocked(C, [], d) is None
+    assert paper.blocked(C, [T(result="lost", pnl="-41")], d) == "daily loss limit"
+    assert paper.blocked(C, [T(contracts="60")], d) == "daily loss limit"          # open trades count as at risk
+    assert paper.blocked(C, [T(result="won", pnl="1")]*3, d) == "daily trade limit"
+def test_fee(): assert fee(.5) == pytest.approx(.0175)
+def test_skip_reasons():
+    s = {}; paper.watch(s, C, 50080, 50000, 10, .7, .3); assert paper.explain(s, C, "main") == "biggest gap $80, needs $100" and paper.explain(s, C, "late") == "not watched"
+    paper.watch(s, C, 50150, 50000, 9, .9, .1); assert paper.explain(s, C, "main") == "gap reached $150, but the multiplier was 1.2x or less"
+    paper.watch(s, C, 50350, 50000, 3, .97, .03); s["stop"] = "daily loss limit"; assert paper.explain(s, C, "late") == "daily loss limit"
+def test_normal_moves():
+    c = copy.deepcopy(C); c["main_rule"]["min_gap_moves"] = 1      # $40 a minute, 9 minutes left: a normal move is $120
+    d = lambda gap, move: decide(c, 50000+gap, 50000, 9, .7, .3, move)[0]
+    assert d(121, 40) == "up" and d(119, 40) is None and d(121, 60) is None and d(121, None) is None
+    s = {}; paper.watch(s, c, 50110, 50000, 9, .7, .3, 40); assert paper.explain(s, c, "main") == "gap was 0.9 normal moves, needs 1"
+def test_limit_fill():
+    from bot.limit import filled
+    t = lambda side, yes, n: dict(taker_side=side, yes_price_dollars=str(yes), no_price_dollars=str(round(1-yes, 4)), count_fp=str(n))
+    f = lambda tr, side="up", p=.61: filled(tr, side, p, 100, 16)
+    assert f([t("no", .61, 100)]) == 0 and f([t("no", .61, 110)]) == 10 and f([t("no", .61, 500)]) == 16      # the queue goes first
+    assert f([t("no", .60, 1)]) == 16 and f([t("no", .62, 900)]) == 0 and f([t("yes", .61, 900)]) == 0          # through us, above us, wrong side
+    assert f([t("yes", .61, 900)], "down", .39) == 16 and f([t("yes", .62, 1)], "down", .39) == 16
+def test_limit_pnl(tmp_path, monkeypatch):
+    from bot import limit, feeds
+    monkeypatch.setattr(limit, "CSV", tmp_path/"l.csv"); monkeypatch.setattr(limit, "PAGE", tmp_path/"l.md"); monkeypatch.setattr(feeds, "result", lambda t: ("no", 1))
+    r = dict(ticker="X", signal_at="2026-12-26T22:00:00-07:00", rule="main", side="up", gap=1, minutes_left=9, now_contracts=10, now_cost=.8, limit_price=.79, limit_contracts=12.66, queue_ahead=5, filled=0, seconds_to_fill=60, result="", now_pnl="", limit_pnl="")
+    limit.settle([r]); assert r["result"] == "lost" and r["now_pnl"] == -8.11 and r["limit_pnl"] == 0 and "| no |" in (tmp_path/"l.md").read_text()
+def test_rule_tests():
+    from bot import side
+    up, down = lambda c: (round(10/c, 2), c), lambda c: (round(10/(1-c), 2), round(1-c, 4)); go = lambda t, rh, cb, left, c, move=20: side.pick(t, dict(robinhood=rh, coinbase=cb), 50000, left, up(c), down(c), move)
+    assert go("today", 50065, 50055, 9, .75)["side"] == "up" and go("coinbase", 50065, 50055, 9, .75) is None      # a normal move is $60 here, and only Robinhood is past it
+    assert go("coinbase", 50001, 49935, 9, .25)["side"] == "down" and go("coinbase", 50065, None, 9, .75) is None
+    assert go("late98", 50310, 50300, 4, .98)["cost"] == .98 and go("late98", 50310, 50300, 4, .981) is None and go("today", 50310, 50300, 4, .995)["rule"] == "late"
+    assert go("late98", 50065, 50055, 9, .75) is None                                                                # no main rule in the 98 cent test
+    assert side.switched_on({}) == [] and side.switched_on(dict(rule_tests=dict(enabled=True, coinbase_price=True, late_price_limit=False))) == ["today", "coinbase"]
+def test_rule_tests_settle(tmp_path, monkeypatch):
+    from bot import side, feeds
+    monkeypatch.setattr(side, "CSV", tmp_path/"r.csv"); monkeypatch.setattr(side, "PAGE", tmp_path/"r.md"); monkeypatch.setattr(feeds, "result", lambda t: ("yes", 50100))
+    r = [dict(ticker="X", entered="2026-12-27T13:00:00-07:00", **side.pick(t, dict(robinhood=50310, coinbase=50300), 50000, 4, (10.31, .97), (333, .03), 20)) for t in ("coinbase", "late98")]; side.settle(r)
+    assert all(x["pnl"] == .29 for x in r) and "| Late trades at 98¢ or less | 1 | 100.0% |" in (tmp_path/"r.md").read_text() and "| Your rules on 27 Dec | 0 |" in (tmp_path/"r.md").read_text()
+def O(**k):
+    from bot import chance
+    return {**chance.DEFAULTS, "enabled": True, **k}
+def test_chance_choose():
+    from bot import chance
+    go = lambda p, gap, c, **k: chance.choose(p, gap, (12, c), (12, round(1-c, 4)), O(**k))
+    assert go(.85, 50, .8)[0] == "up" and go(.85, 50, .8)[4] == pytest.approx(.85-.8-fee(.8))       # 3.9 cents after the fee
+    assert go(.83, 50, .8)[0] is None and go(.83, 50, .8)[5] == "edge too small"                         # 1.9 cents after the fee
+    assert go(.83, 50, .8, min_edge_cents=1)[0] == "up"
+    assert go(.9, -50, .8)[0] is None                                                                       # never the side BTC isn't on
+    assert go(.35, 50, .3)[5] == "too cheap" and go(.15, -50, .2)[0] == "down"
+def test_chance_limits(tmp_path, monkeypatch):
+    from bot import chance, strategy
+    monkeypatch.setattr(strategy, "ROOT", tmp_path); d = dt.date.today(); assert chance.blocked(O(), [], d) is None
+    assert chance.blocked(O(), [T(result="lost", pnl="-41")], d) == "daily loss limit" and chance.blocked(O(), [T(contracts="60")], d) == "daily loss limit"
+    old = lambda pnl: T(entered="2026-12-01T12:00:00-07:00", result="won", pnl=str(pnl))
+    assert chance.blocked(O(), [old(100), old(-149)], d) is None and chance.blocked(O(), [old(100), old(-150)], d) == "dropped too far from its best point"
+    (tmp_path/"STOP").touch(); assert chance.blocked(O(), [], d) == "stopped by the STOP file"
+def test_chance_model():
+    from bot import chance; import json
+    w = json.loads(chance.MODEL.read_text())["weights"]; p = lambda z, l, m: chance.chance(z, l, m, w)
+    assert abs(p(0, 10, .5)-.5) < .03 and p(1, 10, .8) > p(0, 10, .8) and p(1, 10, .8) > p(1, 10, .7) and p(3, 2, .98) > .95
+def test_chance_settle(tmp_path, monkeypatch):
+    from bot import chance, feeds
+    for k in ("TRADES", "LOOKS", "PAGE"): monkeypatch.setattr(chance, k, tmp_path/k)
+    monkeypatch.setattr(feeds, "result", lambda t: ("yes", 1) if t == "X" else (None, None))
+    r = [dict(ticker="X", entered="2026-12-27T13:00:00-07:00", side="up", btc=1, target=1, gap=50, minutes_left=9, chance=.85, cost=.8, edge=.039, contracts=12.5, fee=.14, result="", settled_at="", pnl="")]
+    look = lambda t: dict(ticker=t, at="", minutes_left=9, gap=50, normal_moves=1, kalshi=.8, chance=.85, result=""); left, new = chance.settle(r, [look("X"), look("Y")])
+    assert new and r[0]["pnl"] == 2.36 and [x["ticker"] for x in left] == ["Y"]; chance.page(r, "", O()); t = (tmp_path/"PAGE").read_text(); assert "Too early to say: 1 of 100" in t and "**0.0225**" in t and "| 80 to 90% | 1 | 100% | 80% |" in t
+def test_view_times():
+    from bot import view
+    assert view.close_of("KXBTC15M-26DEC271600-00") == dt.datetime(2026, 12, 27, 21, tzinfo=dt.timezone.utc).timestamp() and view.close_of("KXBTC15M-26JUL011600-00") == dt.datetime(2026, 7, 1, 20, tzinfo=dt.timezone.utc).timestamp()
+def test_view_bets(tmp_path, monkeypatch):
+    """Every bot's bets add up to what its own file says, and an offer nobody took is never counted as a bet."""
+    from bot import view, limit, side
+    (tmp_path/"data").mkdir(); monkeypatch.setattr(view, "ROOT", tmp_path); main = [dict(T(result="won", pnl="2.36", cost="0.8"), ticker="KXBTC15M-26DEC271600-00", entered="2026-12-27T13:50:00-07:00", rule="main", side="up", gap="80", minutes_left="10")]
+    monkeypatch.setattr(ledger, "read", lambda p=None: {"limit_test.csv": rest, "rule_tests.csv": tests}.get(p.name, []) if p else main)
+    base = dict(ticker="KXBTC15M-26DEC271600-00", signal_at="2026-12-27T13:50:00-07:00", rule="main", side="up", gap="80", minutes_left="10", limit_price="0.79", limit_contracts="12.6", now_pnl="2.36")
+    rest = [dict(base, filled="0", seconds_to_fill="60", result="won", limit_pnl="0"), dict(base, filled="12.6", seconds_to_fill="5", result="won", limit_pnl="2.65"), dict(base, filled="0", seconds_to_fill="", result="", limit_pnl="", now_pnl="")]
+    tests = [dict(main[0], test="today"), dict(main[0], test="coinbase", result="", pnl="")]
+    b, versus = view.bets(); by = lambda k: [x["result"] for x in b if x["bot"] == k]
+    assert by("main") == ["won"] and by("limit") == ["not filled", "won", "waiting"] and by("coinbase") == ["open"] and sum(x["pnl"] for x in b if x["bot"] == "limit") == 2.65
+    assert versus["limit"] == "Buying at once on the same signals: +$4.72" and versus["coinbase"] == "Same rules on Robinhood's price: +$2.36"
+def test_view_only_answers_this_computer():
+    from bot import view; import http.client, threading
+    s = view.Server(("127.0.0.1", 0), view.Handler); threading.Thread(target=s.serve_forever, daemon=True).start()
+    def ask(path, host="localhost"): c = http.client.HTTPConnection("127.0.0.1", s.server_port, timeout=5); c.request("GET", path, headers={"Host": host}); return c.getresponse().status
+    assert ask("/") == 200 and ask("/", "evil.example") == 403 and ask("/../config.yaml") == 404 and ask("/market?ticker=../../x") == 404; s.shutdown()
+def test_view_signal_matches_the_bot():
+    """The page only says buy when the main bot's own decision and safety checks would, and its three checks explain every answer."""
+    from bot import view; import random; random.seed(1); cfg = load_config(); cfg["money"]["dollars_per_trade"] = 10; seen = {}
+    for _ in range(6000):
+        left, gap, up, move = random.uniform(0, 15), random.choice([random.uniform(-150, 150), random.uniform(-600, 600)]), round(random.uniform(.03, .97), 2), random.uniform(5, 60); age, wide = random.choice([1, 1, 1, 9]), random.choice([.01, .01, .01, .06])
+        b = dict(up=[(up, 1000)], down=[(round(1-up+wide, 4), 1000)]) if up > wide+.01 else dict(up=[(up, 1000)], down=[]); now = 1e9; m = dict(target=50000, close=now+left*60, move=move)
+        s = view.signal(cfg, m, 50000+gap+cfg["price"]["robinhood_offset"], age, b, now); (nu, cu), (nd, cd) = paper.fill(b["up"], 10), paper.fill(b["down"], 10)
+        safe = age <= cfg["safety"]["max_quote_age_seconds"] and b["down"] and b["up"][0][0]+b["down"][0][0]-1 <= cfg["safety"]["max_spread"]; side = decide(cfg, 50000+gap+cfg["price"]["robinhood_offset"], 50000, left, cu, cd, move)[0] if safe else None
+        assert (s["state"] == "buy") == bool(side) and (not side or s["side"] == side); seen[s["state"]] = seen.get(s["state"], 0)+1
+        if side: assert s["gap_ok"] and s["price_ok"] and s["opens"] <= now <= s["closes"]
+        if s["state"] == "wait": assert s["problem"] or not (s["gap_ok"] and s["price_ok"])
+    assert set(seen) == {"buy", "wait", "soon", "over"} and seen["buy"] > 100
+    assert view.signal(cfg, dict(target=50000, close=1e9+600, move=20), 50300, 1, dict(up=[(.7, 1000)], down=[(.31, 1000)]), 1e9, "The STOP file is on")["state"] == "wait"
+def test_view_fills_only_coinbase(monkeypatch):
+    """After a break, Coinbase's real minute prices fill the hole. Robinhood's line is left with a gap instead of a made-up price."""
+    from bot import view, feeds
+    monkeypatch.setattr(feeds, "coinbase", lambda: (50010, 0)); asked = []; monkeypatch.setattr(view, "candles", lambda a, b: asked.append((a, b)) or [[700, 50001.0], [760, 50002.0]])
+    m = dict(close=1540, path=[[650, 50020]], coinbase=[[650, 50000]]); view.track(m, 800); assert m["coinbase"] == [[650, 50000], [700, 50001.0], [760, 50002.0], [800, 50010]] and m["path"] == [[650, 50020]]
+    view.track(m, 802); assert len(asked) == 1 and m["coinbase"][-1] == [802, 50010]
+def test_kalshi_line(monkeypatch):
+    from bot import view, feeds; asked = []
+    monkeypatch.setattr(feeds, "_get", lambda url, **p: asked.append(url) or dict(live_data=dict(details=dict(timeseries=[dict(t=1000*t, v=50000+t/3) for t in range(90, 111)]))))
+    m = dict(ticker="KXBTC15M-26DEC272200-00", close=1000); view.track_kalshi(m); assert asked[0].endswith("/live_data/events/KXBTC15M-26DEC272200") and [p[0] for p in m["kalshi"]] == [100, 103, 106, 109, 110] and m["kalshi"][-1][1] == 50036.67
+def test_kalshis_exchanges(monkeypatch, tmp_path):
+    """Each exchange's answer is read as the middle of its best buy and sell offers, a hole is filled only with its own history, and a restart keeps the lines."""
+    from bot import view, feeds
+    says = dict(kraken=dict(result=dict(X=dict(a=["102", "1"], b=["100", "1"]))), bitstamp=dict(bid="100", ask="102"), gemini=dict(bid="100", ask="102"), cryptocom=dict(result=dict(data=[dict(b="100", k="102")])),
+                bullish=dict(bestBid="100", bestAsk="102"), lmax=dict(bids=[dict(price="100")], asks=[dict(price="102")]))
+    for k, j in says.items(): monkeypatch.setattr(feeds, "_get", lambda url, j=j, **p: j); assert feeds.source(k) == 101
+    asked = []; monkeypatch.setattr(feeds, "source_history", lambda k, a, b: asked.append((k, a, b)) or ([] if k == "lmax" else [[160.0, 99.0]])); monkeypatch.setattr(view, "LINES", tmp_path/"l.json")
+    o = dict(ticker="T", target=100, close_ts=1000); m = view.new_market(o); view.add_price(m, "kraken", 101, 250); view.add_price(m, "kraken", 102, 252); view.add_price(m, "lmax", 103, 250)
+    assert m["sources"]["kraken"] == [[160.0, 99.0], [250, 101], [252, 102]] and m["sources"]["lmax"] == [[250, 103]] and len(asked) == 2 and m["sources"]["gemini"] == []
+    m["path"] = [[250, 104]]; view.keep_lines(m); again = view.new_market(o); assert again["sources"] == m["sources"] and again["path"] == m["path"] and view.new_market(dict(o, ticker="U"))["path"] == []
+def test_eager_setting():
+    """Unreadable or odd settings count as Normal, and only a real bot and setting can be saved."""
+    assert set(eager.levels().values()) == {2}; eager.save("main", 4); assert eager.levels() == dict(main=4, chance=2, coinbase=2, late98=2, limit=2, dip=2) and eager.name("main") == "Very eager" and eager.name("today") == "Normal"
+    for bot, level in (("main", 5), ("main", -1), ("main", True), ("main", "4"), ("main", 1.0), ("today", 3), ("../x", 3)):
+        with pytest.raises(ValueError): eager.save(bot, level)
+    for bad in ("[1]", "{", "3", '{"main": 9, "limit": "4", "chance": 1}'): eager.FILE.write_text(bad); assert eager.levels()["main"] == 2 and eager.levels()["limit"] == 2
+    assert eager.levels()["chance"] == 1 and set(eager.save("all", 0).values()) == {0}
+def test_eager_moves_only_the_gap():
+    c = copy.deepcopy(C); c["main_rule"].update(min_gap_dollars=100, min_gap_moves=1); before = copy.deepcopy(c); d = lambda gap, left=10, up=.7: decide(eager.rules(c, "main"), 50000+gap, 50000, left, up, round(1-up, 2), 20)[0]      # a normal move is $63
+    assert d(99) is None and d(101) == "up" and d(290, 4, .97) is None
+    eager.save("main", 4); assert d(51) == "up" and d(49) is None and d(151, 4, .97) == "up" and d(149, 4, .97) is None and d(400, 7) is None and d(400, 10, .84) is None      # the time and price limits stay
+    eager.save("main", 0); assert d(149) is None and d(151) == "up" and c == before
+def test_eager_reaches_every_bot(monkeypatch):
+    from bot import side, chance, limit, feeds
+    p = lambda t, gap, left=9, c=.75: side.pick(t, dict(robinhood=50000+gap, coinbase=50000+gap), 50000, left, (13, c), (13, round(1-c, 4)), 20); assert p("coinbase", 45) is None
+    eager.save("coinbase", 3); r = p("coinbase", 46); assert r["eager"] == "Eager" and r["need"] == 45 and p("coinbase", 44) is None and p("today", 46) is None and p("today", 61)["eager"] == "Normal"      # the yardstick never moves
+    eager.save("late98", 4); assert p("late98", 151, 4, .97)["need"] == 150 and p("late98", 151, 4, .985) is None
+    assert eager.edge(O())["min_edge_cents"] == 2; eager.save("chance", 4); assert eager.edge(O())["min_edge_cents"] == 1; eager.save("chance", 0); assert eager.edge(O())["min_edge_cents"] == 3
+    monkeypatch.setattr(feeds, "robinhood", lambda: (50046, __import__("time").time())); monkeypatch.setattr(feeds, "book", lambda t: dict(up=[(.75, 1000)], down=[(.26, 1000)])); mk = dict(ticker="X", close_ts=__import__("time").time()+540, target=50000, move=20)
+    assert limit.signal(eager.rules(limit.test_config(C), "limit"), mk) is None; eager.save("limit", 3); r = limit.signal(eager.rules(limit.test_config(C), "limit"), mk); assert r["eager"] == "Eager" and r["limit_price"] == .74
+def test_page_agrees_with_every_bot(monkeypatch, tmp_path):
+    """The page shows a green check on everything exactly when that bot would buy, at every setting."""
+    from bot import view, side, limit, chance, strategy; import random; random.seed(2); cfg = load_config(); cfg["money"]["dollars_per_trade"] = 10; monkeypatch.setattr(ledger, "read", lambda p=None: []); monkeypatch.setattr(strategy, "ROOT", tmp_path); seen = {}
+    for n in range(2500):
+        if n % 50 == 0: [eager.save(k, random.randrange(5)) for k in eager.BOTS]
+        left, gap, up, move = random.uniform(.2, 15), random.choice([random.uniform(-150, 150), random.uniform(-600, 600)]), round(random.uniform(.03, .97), 3), random.uniform(5, 60); rh, cb = 50000+gap, 50000+gap-random.uniform(0, 12)
+        b = dict(up=[(up, 5000)], down=[(round(1.01-up, 4), 5000)]); now = 1e9; m = dict(ticker="X", target=50000, close=now+left*60, move=move); s = view.signals(cfg, m, (rh, 1), (cb, 1), b, now); u, d = paper.fill(b["up"], 10), paper.fill(b["down"], 10)
+        o = eager.edge(chance.settings(cfg)); z = strategy.moves(cb-50000, move, left)*(1 if cb > 50000 else -1); mid = (up+1-b["down"][0][0])/2
+        bots = dict(main=decide(eager.rules(cfg, "main"), rh, 50000, left, u[1], d[1], move)[0], limit=decide(eager.rules(limit.test_config(cfg), "limit"), rh, 50000, left, u[1], d[1], move)[0], chance=chance.choose(chance.chance(z, left, mid, view.WEIGHTS), cb-50000, u, d, o)[0] if .75 <= left <= 14 else None)
+        for t in ("coinbase", "late98"): r = side.pick(t, dict(robinhood=rh, coinbase=cb), 50000, left, u, d, move); bots[t] = r and r["side"]
+        for k, buys in bots.items(): assert (s[k]["state"] == "buy") == bool(buys) and (not buys or s[k]["side"] == buys), (k, left, gap, up, move); seen[k] = seen.get(k, 0)+bool(buys)
+    assert min(seen.values()) >= 15, seen
+def test_only_this_page_can_move_a_slider():
+    from bot import view; import http.client, json, threading
+    s = view.Server(("127.0.0.1", 0), view.Handler); threading.Thread(target=s.serve_forever, daemon=True).start(); here = f"localhost:{s.server_port}"
+    def send(body, path="/eager", **h): c = http.client.HTTPConnection("127.0.0.1", s.server_port, timeout=5); c.request("POST", path, body=body if isinstance(body, str) else json.dumps(body), headers={"Host": here, "X-Bots": "1", "Origin": "http://"+here, **{k.replace("_", "-"): v for k, v in h.items()}}); return c.getresponse().status
+    ok = dict(bot="main", level=3)
+    assert send(ok, Origin="https://evil.example") == 403 and send(ok, X_Bots="") == 403 and send(ok, Host="evil.example") == 403 and send(ok, "/state") == 400 and send("x"*300) == 400 and send("{") == 400 and send(dict(bot="main", level=9)) == 400 and send([1]) == 400
+    assert eager.levels()["main"] == 2 and send(ok) == 200 and eager.levels()["main"] == 3; s.shutdown()
+def test_other_devices_can_look_but_not_touch(monkeypatch):
+    from bot import view; import http.client, json, threading
+    on = [True]; monkeypatch.setattr(view, "sharing", lambda: on[0]); monkeypatch.setattr(view, "names", lambda: ("192.168.1.5", "My-Mac.local"))
+    s = view.Server(("127.0.0.1", 0), view.Guest); threading.Thread(target=s.serve_forever, daemon=True).start()
+    def ask(path, host="192.168.1.5:8777", how="GET", body=None): c = http.client.HTTPConnection("127.0.0.1", s.server_port, timeout=5); c.request(how, path, body=body, headers={"Host": host, "X-Bots": "1"}); r = c.getresponse(); return r.status, r.read()
+    assert ask("/")[0] == 200 and ask("/", "my-mac.local:8777")[0] == 200 and ask("/", "evil.example")[0] == 403 and json.loads(ask("/state")[1])["look_only"] is True
+    for host in ("192.168.1.5:8777", "localhost"): assert ask("/eager", host, "POST", json.dumps(dict(bot="main", level=4)))[0] == 403
+    assert eager.levels()["main"] == 2; on[0] = False; assert ask("/")[0] == 403 and ask("/state")[0] == 403      # switched off in config.yaml
+    on[0] = True; monkeypatch.setattr(view.Guest, "address_string", lambda self: ""); g = view.Guest.__new__(view.Guest); g.headers = {"Host": "192.168.1.5"}
+    for client, may in (("192.168.1.9", True), ("10.0.0.4", True), ("100.101.102.103", True), ("8.8.8.8", False)): g.client_address = (client, 1); assert g.local() is may, client
+    s.shutdown()
+def test_results_split_by_setting():
+    rows = [T(result="won", pnl="2"), T(result="lost", pnl="-8", eager="Eager"), T(result="", eager="Eager")]; t = "\n".join(eager.table(rows)); assert "| Normal | 1 | 100% | +$2.00 |" in t and "| Eager | 1 | 0% | -$8.00 |" in t and eager.table(rows[:1]) == []
+def test_chance_looks_survive_a_restart(tmp_path, monkeypatch):
+    from bot import chance
+    monkeypatch.setattr(chance, "WAITING", tmp_path/"w.json"); assert chance.waiting() == []; (tmp_path/"w.json").write_text('[{"ticker": "X", "minutes_left": 8.9}]'); assert chance.waiting()[0]["ticker"] == "X"
+def live_market(now=1e9, left=8.0, drift=0.0, **k):      # a made-up market with 90 quiet minutes behind it
+    pts = [[now-60*j, 50000+drift*(90-j)+5*(-1)**j] for j in range(90, -1, -1)]; price = pts[-1][1]
+    return dict(dict(ticker="KXBTC15M-26DEC272300-00", target=50000, close=now+60*left, move=20, coinbase=pts[-7:], minutes=[[t, p, 1.0] for t, p in pts[:-7]], middle=[[now, price]], mids=[], tape=[[now-5, 1, .5]], sources={}, events=[], ai=None, ai_line=[], ai_seen=[]), **k)
+BOOK = lambda up: dict(up=[(up, 9000)], down=[(round(1.01-up, 4), 9000)])
+def ai_rows(n, truth, looks=4):      # finished looks where the market really follows `truth`, and the starting knowledge knows nothing about it
+    import random, math; from bot import ai; random.seed(5); out = []
+    for i in range(n):
+        f = {k: random.uniform(-1.5, 1.5) for k in ai.FULL}; f["q"] = f["zz"]; p = 1/(1+math.exp(-truth(f))); won = random.random() < p
+        for j in range(looks): c = ai.chance(ai.spread_out(f, ai.FULL, 10-j), ai.model()[0]["full"][0]); out.append(dict(ticker=f"KXBTC15M-26DEC27{i%24:02}{i%60:02}-{i}", at="2026-12-27T20:00:00-07:00", minutes_left=10-j-.01, btc=1, target=1, gap=0, chance=c, used="starting", starting=c, learned=c, without_kalshi=c, kalshi=.5, up_cost=.5, down_cost=.5, **f, result="yes" if won else "no"))
+    return out
+def test_ai_follows_the_market():
+    from bot import ai
+    up, f = ai.suggest(live_market(drift=2), BOOK(.9), 1e9); assert up["call"] == "up" and up["sure"] > .8 and f["zz"] > 2 and abs(up["worth"]-100*(up["sure"]-.9-fee(.9))) < .1
+    down, _ = ai.suggest(live_market(drift=-2), BOOK(.1), 1e9); assert down["call"] == "down" and down["up"] < .2 and down["cost"] == .91
+    flat, _ = ai.suggest(live_market(), BOOK(.505), 1e9); assert flat["call"] == "" and .5 <= flat["sure"] < .55      # too close to call
+    assert {r["name"]: r["dir"] for r in up["readings"]}["Past hour"] == 1 and {r["name"]: r["dir"] for r in down["readings"]}["Distance"] == -1
+    assert "too far apart" in ai.suggest(live_market(), dict(up=[(.7, 1)], down=[(.6, 1)]), 1e9)[0]["problem"] and ai.suggest(live_market(), dict(up=[], down=[]), 1e9)[0]["problem"] and ai.suggest(live_market(minutes=[]), BOOK(.5), 1e9)[0]["problem"] == "Collecting prices"
+    assert ai.kalshi_mid(dict(up=[], down=[(.01, 5)])) == .995      # nobody sells Up: it's nearly certain
+def test_ai_knows_the_last_minute_is_an_average():
+    from bot import ai
+    assert ai.heading(100, [[0, 1]], 2, 60) == 100 and abs(ai.sd(20, 1.0)-ai.sd(20, .9999)) < .01 and ai.sd(20, .2) < ai.sd(20, .5) < ai.sd(20, 1) < ai.sd(20, 8)
+    assert ai.heading(200, [[930, 50], [945, 100], [990, 100]], .1, 1000) == pytest.approx(110)      # nine tenths of the average is already in
+def test_ai_writes_each_minute_once(tmp_path):
+    from bot import ai, view
+    m = live_market(left=8.0); [ai.watch(m, BOOK(.52), 1e9+s) for s in (1, 4, 7)]; w = ai.waiting(); assert len(w["looks"]) == 1 and w["looks"][0]["result"] == "" and set(w["looks"][0]) == set(ai.COLS) and m["ai_seen"] == [8] and len(m["ai_line"]) in (2, 3)
+    ai.watch(m, BOOK(.52), 1e9+30); assert len(ai.waiting()["looks"]) == 1      # between minutes it only updates the page
+    assert view.new_market(dict(ticker=m["ticker"], target=1, close_ts=1e9))["ai_seen"] == [8]      # and a restart doesn't write it twice
+def test_ai_indicators():
+    from bot import ai
+    m = live_market(tape=[]); f = dict(price=50010, newhi=0, r1n=.1, r5n=.2, ema=0, mid=.5, flow=0, size=0); go = lambda now, was=f: ai.shown(m, {**f, **now}, was and {**f, **was}); assert go({}) == []
+    assert go(dict(price=49990)) == [("cross", -1)] and go(dict(price=49996)) == [] and go(dict(price=49990), None) == [] and go(dict(newhi=1)) == [("high", 1)] and go(dict(newhi=1), dict(newhi=1)) == []
+    assert go(dict(r1n=-2.1)) == [("fast", -1)] and go(dict(r5n=1.6)) == [("run", 1)] and go(dict(r5n=1.6), dict(r5n=1.7)) == [] and go(dict(ema=-.2)) == [("turn", -1)] and go(dict(mid=.71)) == [("crowd", 1)] and go(dict(flow=-.9, size=2)) == [("flow", -1)] and go(dict(flow=-.9, size=1)) == []
+    assert set(ai.KINDS) == {"cross", "high", "fast", "run", "turn", "crowd", "flow"}
+def test_ai_settles_and_learns_once(monkeypatch):
+    from bot import ai, feeds
+    look = {**ai_rows(1, lambda f: 0, 1)[0], "result": ""}; sign = dict(ticker=look["ticker"], at="x", minutes_left=9, indicator="fast", side="up", btc=1, kalshi=.6, result=""); other = {**look, "ticker": "OPEN"}; ai.keep(dict(looks=[look, other], signs=[sign])); monkeypatch.setattr(feeds, "result", lambda t: ("yes", 1) if t != "OPEN" else (None, None))
+    assert ai.settle() and not ai.settle(); rows, signs = ledger.read(ai.LOG), ledger.read(ai.SIGNS); assert [r["result"] for r in rows] == ["yes"] and signs[0]["result"] == "yes" and [r["ticker"] for r in ai.waiting()["looks"]] == ["OPEN"]
+    ai.keep(dict(looks=[look], signs=[sign])); ai.settle(); assert len(ledger.read(ai.LOG)) == 1 and len(ledger.read(ai.SIGNS)) == 1      # never counted twice
+    s = ai.learn()["summary"]; assert s["markets"] == 1 and [i["right"] for i in s["indicators"] if i["kind"] == "fast"] == [1] and s["log"][0]["signs"][0]["name"] == "Fast jump"; ai.page(s); assert "Fast jump" in ai.PAGE.read_text() and "Too early" in ai.PAGE.read_text()
+    ai.WAITING.write_text("{broken"); assert ai.waiting() == dict(looks=[], signs=[])
+def test_ai_learns_what_works():
+    from bot import ai
+    truth = lambda f: f["q"]+1.2*f["flow"]; rows = ai_rows(1500, truth); z = ai.learn(rows); i = 1+2*ai.OWN.index("flow")+1; w = z["full"]; assert w[i]+w[i+1]*.85 > .35 and z["start"]["full"][i] == 0      # it finds a signal it was never taught
+    new = ai_rows(400, truth); miss = lambda w: sum((ai.chance(ai.spread_out(r, ai.FULL, r["minutes_left"]), w)-(r["result"] == "yes"))**2 for r in new); assert miss(z["full"]) < miss(z["start"]["full"])
+    nothing = ai.learn(ai_rows(300, lambda f: f["q"])); assert abs(nothing["full"][i]) < .25      # and doesn't get carried away by noise
+def test_ai_only_uses_learning_that_helps():
+    from bot import ai
+    rows = ai_rows(30, lambda f: f["q"]); [r.update(learned=1-r["chance"] if abs(r["chance"]-.5) > .01 else r["chance"]) for r in rows]; flip = ai.learn(rows); better = [dict(r, learned=float(r["result"] == "yes")) for r in rows]
+    assert ai.learn(better)["use"] == "learned" and ai.learn([dict(r, learned=1-float(r["result"] == "yes")) for r in rows])["use"] == "starting" and ai.learn([])["use"] == "starting"
+def test_average_of_the_exchanges():
+    from bot import view
+    line = lambda v: [[100, v], [110, v+10]]; m = dict(close=1000, coinbase=line(100), sources=dict(a=line(101), b=line(102), c=line(103), d=line(154))); mean, mid = view.average(m, 110); assert mean[0] == [100, 112.0] and mean[-1] == [110, 122.0] and mid[-1][1] == 112
+    assert [105, 117.0] in view.average(m, 105)[0] and view.average(m, 130)[0][-1][0] <= 110+25+2 and view.average(m, 300)[0][-1][0] < 140      # an old price stops counting
+    m["sources"].pop("a"); assert view.average(m, 110) == ([], [])
+def test_waits_when_told_to():
+    from bot import view; import requests
+    r = requests.Response(); r.status_code = 429; r.headers["Retry-After"] = "487"; assert view.told_to_wait(requests.HTTPError(response=r)) == 487 and view.told_to_wait(ValueError()) == 0; r.status_code = 500; assert view.told_to_wait(requests.HTTPError(response=r)) == 0
+def test_buying_and_selling_side(monkeypatch):
+    from bot import feeds
+    monkeypatch.setattr(feeds, "_get", lambda u, **p: [dict(trade_id=9, side="sell", size="2", time="2026-12-28T03:44:14Z"), dict(trade_id=8, side="buy", size="1", time="2026-12-28T03:44:13Z")] if not p.get("before") else []); x, n = feeds.trades(); assert [a[1:] for a in x] == [[-1, 1.0], [1, 2.0]] and n == 9 and feeds.trades(9) == ([], 9)
+
+def dip_world(monkeypatch, tmp_path):      # a made-up market the dip bot can look at: change w to move it
+    from bot import dip, feeds, view; import time
+    w = dict(gap=70, up=.78, left=10, age=0); mk = dict(ticker="KXBTC15M-26DEC272300-00", close_ts=0, target=50000, move=20); c = copy.deepcopy(C); c["main_rule"].update(min_gap_dollars=0, min_gap_moves=1); c["dip_bot"] = dict(enabled=True, min_drop_cents=5, still_ahead_moves=.5)
+    monkeypatch.setattr(feeds, "robinhood", lambda: (50000+w["gap"]+c["price"]["robinhood_offset"], time.time()-w["age"])); monkeypatch.setattr(feeds, "book", lambda t: BOOK(w["up"])); monkeypatch.setattr(dip, "CSV", tmp_path/"dip.csv"); monkeypatch.setattr(dip, "PAGE", tmp_path/"Dip.md"); monkeypatch.setitem(view._live, "market", None)
+    def look(pick=None, **k): w.update(k); mk["close_ts"] = time.time()+60*w["left"]; return dip.look(c, mk, pick)
+    return dip, c, mk, look
+def test_dip_waits_then_buys(monkeypatch, tmp_path):
+    """It picks like the main bot, and buys only that side, only once it's cheap enough and BTC is still on its side."""
+    dip, c, mk, look = dip_world(monkeypatch, tmp_path); assert look(gap=60) is None and look(gap=70, up=.84) is None and look(up=.78, left=7.9) is None and look(left=10, age=9) is None and look(age=0, left=4, gap=400, up=.97) is None      # too small a gap, too dear, too late, old price, and never a late-rule pick
+    said, r = look(gap=70, up=.78, left=10); assert said == "pick" and r["side"] == "up" and r["first_cost"] == .78 and r["entered"] == "" and set(r) == set(dip.COLS)
+    assert look(r) == ("wait", .78) and look(r, up=.74) == ("wait", .74) and look(r, up=.73, gap=25)[0] == "wait" and look(r, gap=-60, up=.4)[0] == "wait" and look(r, gap=60, up=.73, left=.9)[0] == "wait" and look(r, left=6, age=9) is None      # not cheap enough, not far enough ahead, on the wrong side, too late
+    said, b = look(r, up=.73, gap=40, left=6, age=0); assert said == "buy" and b["cost"] == .73 and b["ahead"] == pytest.approx(.82, abs=.01) and b["multiplier"] == pytest.approx(1.37)
+    said, d = look(gap=-70, up=.23, left=9); assert said == "pick" and d["side"] == "down" and look(d, gap=-40, up=.29, left=7)[1]["cost"] == .72 and look(d, gap=40)[0] == "wait"
+def test_dip_books(monkeypatch, tmp_path):
+    from bot import feeds, view
+    dip, c, mk, look = dip_world(monkeypatch, tmp_path); r = look()[1]; r.update(look(r, up=.7, gap=60, left=6)[1]); skipped = dict(look(up=.78, gap=70, left=10)[1], ticker="KXBTC15M-26DEC272315-15"); monkeypatch.setattr(feeds, "result", lambda t: ("yes", 1)); dip.settle([r, skipped]); rows = ledger.read(dip.CSV)
+    assert [x["result"] for x in rows] == ["won", "won"] and float(rows[0]["pnl"]) == pytest.approx(14.29*(.3-fee(.7)), abs=.01) and float(rows[1]["pnl"]) == 0 and float(rows[1]["now_pnl"]) == pytest.approx(12.82*(.22-fee(.78)), abs=.01)
+    t = dip.PAGE.read_text(); assert "| Waited for the dip | 1 | 100% | 1.43x |" in t and "| Bought every pick at once instead | 2 |" in t and "never got cheap enough: 1, and 100% of them won" in t
+    monkeypatch.setattr(ledger, "read", lambda p=None: rows if p and p.name == "dip_trades.csv" else []); b, versus = view.bets(); assert len(b) == 1 and b[0]["first"] == .78 and b[0]["price"] == .7 and versus["dip"].startswith("Buying all its picks at once: +$")      # a pick it never bought isn't a bet
+def test_dip_page_agrees_with_the_bot(monkeypatch, tmp_path):
+    """The page's three checks are all ticked exactly when the bot would buy."""
+    from bot import view; import random; random.seed(3); dip, c, mk, look = dip_world(monkeypatch, tmp_path); r = look()[1]; bought = 0
+    for _ in range(3000):
+        gap, up, left = random.uniform(-40, 90), round(random.uniform(.55, .85), 2), random.uniform(.2, 10); said = look(r, gap=gap, up=up, left=left); s = view.dip_signal(c, dict(target=50000, close=1e9+60*left, move=20), 50000+gap+c["price"]["robinhood_offset"], 1, BOOK(up), 1e9, r)
+        assert (s["state"] == "buy") == (said[0] == "buy") == (s["time_ok"] and s["drop_ok"] and s["ahead_ok"]); bought += said[0] == "buy"
+    s = view.dip_signal(c, dict(target=50000, close=1e9+600, move=20), 50070, 1, BOOK(.78), 1e9, None); assert bought > 200 and s["phase"] == "look" and s["state"] == "wait" and s["gap_ok"] and s["price_ok"]
+
+def solo_world(monkeypatch, tmp_path):      # a made-up hour of BTC the solo bot can look at
+    from bot import solo, feeds; import time
+    w = dict(gap=80, up=.78, left=10, age=0, one=-5, quarter=30, hour=40); now = 1_800_000_003.; c = copy.deepcopy(C); monkeypatch.setattr(time, "time", lambda: now); monkeypatch.setattr(solo, "CSV", tmp_path/"solo.csv"); monkeypatch.setattr(solo, "PAGE", tmp_path/"Solo.md")
+    def past():
+        p = 50000+w["gap"]; at = now-3; out = [[at-60*n, p+(10 if n % 2 else -10), 1] for n in range(75, -1, -1)]+[[at+60, p, 0]]
+        for r in out: r[1] = {at-60: p-w["one"], at-900: p-w["quarter"], at-3600: p-w["hour"]}.get(r[0], r[1])
+        return out
+    monkeypatch.setattr(feeds, "coinbase", lambda: (50000+w["gap"], now-w["age"])); monkeypatch.setattr(feeds, "minutes", past); monkeypatch.setattr(feeds, "book", lambda t: BOOK(w["up"])); o = {**solo.DEFAULTS, "enabled": True}
+    def look(**k): w.update(k); return solo.look(dict(ticker="KXBTC15M-26DEC272300-00", close_ts=now+60*w["left"], target=50000), o)
+    return solo, o, w, look, past, now
+def test_solo_needs_every_check(monkeypatch, tmp_path):
+    solo, o, w, look, past, now = solo_world(monkeypatch, tmp_path); r = look(); assert r["side"] == "up" and r["cost"] == .78 and set(r) == set(solo.COLS) and r["trend1"] < 0 < r["trend15"]
+    good = dict(w)
+    for bad in (dict(gap=30), dict(up=.834), dict(left=11.2), dict(left=6.9), dict(age=9)): assert look(**{**good, **bad}) is None, bad
+    d = look(**{**good, "gap": -80, "up": .23, "one": 5, "quarter": -30, "hour": -40}); assert d["side"] == "down" and d["cost"] == pytest.approx(.78, abs=.011)
+def test_solo_page_agrees_with_the_bot(monkeypatch, tmp_path):
+    from bot import view; import random; random.seed(4); solo, o, w, look, past, now = solo_world(monkeypatch, tmp_path); bought = 0
+    for _ in range(1500):
+        g = random.choice((-1, 1)); up = random.uniform(.45, .995); r = look(gap=g*random.uniform(20, 160), up=round(up if g > 0 else 1.01-up, 3), left=random.uniform(7.8, 11.2), one=g*random.uniform(-15, 8), quarter=g*random.uniform(-15, 60), hour=g*random.uniform(-50, 200))
+        s = view.solo_signal(o, dict(target=50000, close=now+60*w["left"], minutes=past()), 50000+w["gap"], 0, BOOK(w["up"]), now); assert (s["state"] == "buy") == bool(r), (w, s); assert not r or (s["gap_ok"] and s["price_ok"] and s["side"] == r["side"]); bought += bool(r)
+    assert bought > 100
+def test_solo_pass_marks(monkeypatch, tmp_path):
+    """Nothing is ticked early, a good long run passes, and a long run that luck could explain doesn't."""
+    solo, o, *_ = solo_world(monkeypatch, tmp_path); row = lambda i, won: dict(entered="2026-12-28T05:00:00-07:00", side="up", minutes_left=9, gap=50, contracts=11.76, cost=.85, fee=.1, result="won" if won else "lost", pnl=1.66 if won else -10.1)
+    assert not any(m[0] for m in solo.marks([], o)) and not any(m[0] for m in solo.marks([row(i, True) for i in range(299)], o)) and all(m[0] for m in solo.marks([row(i, i % 14 != 5) for i in range(400)], o))
+    assert [m[0] for m in solo.marks([row(i, i % 7 != 5) for i in range(400)], o)][:2] == [True, False]
+    solo.page([row(i, i % 14 != 5) for i in range(400)]); assert "**All met.**" in solo.PAGE.read_text(); solo.page([]); assert "Not ready." in solo.PAGE.read_text()

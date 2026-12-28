@@ -1,0 +1,8 @@
+[Unit]
+Description=Fetch and start a new version of the bots
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/bots-update
+TimeoutStartSec=900

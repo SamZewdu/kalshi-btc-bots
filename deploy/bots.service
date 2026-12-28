@@ -1,0 +1,23 @@
+[Unit]
+Description=BTC 15-minute bots and their page (pretend money)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=bots
+WorkingDirectory=/opt/bots/app
+EnvironmentFile=/etc/bots.env
+ExecStart=/opt/bots/app/.venv/bin/python -m bot.cloud
+Restart=always
+RestartSec=5
+NotifyAccess=main
+WatchdogSec=180
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/opt/bots
+
+[Install]
+WantedBy=multi-user.target

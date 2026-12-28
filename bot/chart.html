@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>BTC rule lab</title>
+<meta name="claude:search" content="Interactive backtest dashboard for a bot that trades 15-minute bitcoin up/down markets with pretend money. Sliders change the entry rules and the page redraws profit over time, likely ranges, gap and minutes-left charts, and tables. Also known as a strategy tester or parameter explorer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#191919);--soft:light-dark(#f3f3f3,#242424);--ink:light-dark(#191919,#efefef);--ink2:light-dark(#666666,#9c9c9c);--grid:light-dark(#e7e7e7,#303030);--axis:light-dark(#c2c2c2,#474747);
+--blue:light-dark(#257de0,#338ced);--orange:light-dark(#f47230,#e76624);--mid:light-dark(#efefef,#383838)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:28px max(4vw,16px) 64px}
+h1{font-size:clamp(30px,4.6vw,48px);line-height:1.06;font-weight:800;margin:0 0 10px;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:22px;line-height:1.2;font-weight:800;margin:0 0 4px}
+p{margin:0 0 14px;max-width:68ch}.sub{color:var(--ink2);font-size:15px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:40px;align-items:start}
+.nums{display:flex;flex-wrap:wrap;gap:10px 36px;margin:18px 0 22px}.nums b{display:block;font-size:30px;line-height:1.1;font-weight:800}.nums span{font-size:14px;color:var(--ink2)}
+form{background:var(--soft);border-radius:14px;padding:18px 18px 14px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}
+fieldset{border:0;padding:0;margin:0 0 14px}legend{font-weight:800;padding:0;width:100%}
+legend label{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}legend input{width:20px;height:20px;accent-color:var(--blue)}
+.row{display:grid;grid-template-columns:1fr auto;font-size:14px;column-gap:8px}.row output{font-weight:600}
+input[type=range]{grid-column:1/-1;width:100%;height:32px;margin:0;accent-color:var(--blue)}
+.off .row{opacity:.4}
+button,select{font:600 15px Figtree,system-ui,sans-serif;min-height:44px;border-radius:10px;border:1px solid var(--axis);background:var(--bg);color:var(--ink);padding:0 14px;cursor:pointer}
+select{font-size:16px;width:100%}.btns{display:flex;flex-wrap:wrap;gap:8px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+section{margin-top:52px}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px}
+svg{display:block;width:100%;overflow:visible;font:13px Figtree,system-ui,sans-serif;touch-action:pan-y}
+svg text{fill:var(--ink2)}svg .k{fill:var(--ink);font-weight:600}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--ink2);margin:6px 0}.key i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+details{margin-top:10px;font-size:14px}summary{cursor:pointer;color:var(--ink2);min-height:32px;padding-top:4px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px;min-width:min(100%,520px)}td,th{padding:6px 14px 6px 0;text-align:right;border-bottom:1px solid var(--grid);white-space:nowrap}td:first-child,th:first-child{text-align:left}th{color:var(--ink2);font-weight:600}
+.heat{display:grid;gap:2px;font-size:13px}.heat div{min-height:32px;display:grid;place-items:center;border-radius:4px;font-variant-numeric:tabular-nums}.heat .l{color:var(--ink2);justify-content:end;padding-right:6px;white-space:nowrap}.heat .c{cursor:default}
+#tip{position:fixed;z-index:9;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:8px;padding:8px 11px;font-size:14px;line-height:1.4;max-width:260px;white-space:pre-line;display:none}
+pre{background:var(--soft);border-radius:10px;padding:14px;overflow-x:auto;font-size:14px;margin:0 0 10px}
+@media(max-width:900px){.top,.two{grid-template-columns:minmax(0,1fr);gap:28px}form{position:static;max-height:none;grid-row:2}.top>div{display:contents}.top>div>*{order:3}#head,#why,#nums{order:1}form{order:2}.top{display:flex;flex-direction:column;gap:0;align-items:stretch}form{margin-bottom:24px}}
+</style></head><body><main>
+<div class="top"><div>
+<h1 id="head">Loading the price history…</h1><p id="why"></p>
+<div class="nums" id="nums"></div>
+<h2>Pretend profit over time</h2><p class="sub" id="curveSub"></p>
+<div class="key"><span><i style="background:var(--ink)"></i>Both rules</span><span><i style="background:var(--blue)"></i>Main rule</span><span><i style="background:var(--orange)"></i>Late rule</span></div>
+<svg id="curve" height="300" role="img" aria-label="Cumulative pretend profit by day"></svg><details><summary>Show as a table</summary><div class="scroll" id="curveT"></div></details>
+
+
+<section><h2>Is it a real edge, or luck?</h2><p class="sub">The dot is the average result per contract. The line is the likely range. You want the whole line to the right of zero, in both the older and the newer half.</p>
+<svg id="range" height="260" role="img" aria-label="Average result and likely range"></svg><details><summary>Show as a table</summary><div class="scroll" id="rangeT"></div></details></section>
+
+<section><h2>Does waiting for a bigger gap help?</h2><p class="sub">Each dot is the result if you changed only the minimum gap and left your other settings alone. The shading is the likely range, and it widens as trades get rarer.</p>
+<div class="two"><div><b>Main rule</b><svg id="gapM" height="260" role="img" aria-label="Main rule result by minimum gap"></svg></div><div><b>Late rule</b><svg id="gapL" height="260" role="img" aria-label="Late rule result by minimum gap"></svg></div></div>
+<details><summary>Show as a table</summary><div class="scroll" id="gapT"></div></details></section>
+
+<section><h2>Which minute and gap have paid?</h2><p class="sub">Average cents per contract from buying at exactly that minute, at any multiplier, in the chosen period. Blue made money and red lost it. Blank squares had under 100 trades. Expect some blue by luck alone, so a lone blue square is not a signal.</p>
+<div class="scroll"><div class="heat" id="heat"></div></div></section>
+
+<section id="ideasS" hidden><h2>Every idea tested so far</h2><p class="sub" id="ideasSub"></p>
+<svg id="ideas" role="img" aria-label="Results of all tested ideas"></svg><details><summary>Show as a table</summary><div class="scroll" id="ideasT"></div></details></section>
+
+<section><h2>Use these settings in the bot</h2><p class="sub">The sliders don't change the bot. To use them, copy these numbers into config.yaml. The running bot picks them up at the next market.</p>
+<pre id="yaml"></pre><button id="copy" type="button">Copy settings</button></section>
+<p class="sub" style="margin-top:40px" id="foot"></p>
+</div>
+<form id="f" onsubmit="return false">
+<select id="period" aria-label="Period"></select>
+<fieldset id="mainF"><legend><label><input type="checkbox" id="m_on">Main rule</label></legend></fieldset>
+<fieldset id="lateF"><legend><label><input type="checkbox" id="l_on">Late rule</label></legend></fieldset>
+<p class="sub" style="font-size:14px">A normal move is how far BTC usually travels in the time left, going by the past hour.</p><fieldset id="moneyF"></fieldset>
+<div class="btns"><button id="reset" type="button">Back to my config</button><button id="undo" type="button">Undo</button></div>
+</form></div>
+</main><div id="tip" role="status"></div>
+<script>{
+const DATA=/*DATA*/null;
+const $=i=>document.getElementById(i),NS='http://www.w3.org/2000/svg';
+const raw=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer};
+const bid=new Uint16Array(raw(DATA.bid)),ask=new Uint16Array(raw(DATA.ask)),gap=new Int32Array(raw(DATA.gap)),mv=new Float32Array(raw(DATA.mv)),day=new Uint16Array(raw(DATA.day)),yes=new Uint8Array(raw(DATA.yes));
+const N=yes.length,DAYS=DATA.days,ND=DAYS.length,C=DATA.cfg,maxSpread=Math.round(C.safety.max_spread*1000);
+const fee=p=>.07*p*(1-p);
+// ---- settings
+const F=[['m_gap','mainF','Gap at least',0,500,10,v=>'$'+v],['m_mv','mainF','And in normal moves',0,3,.25,v=>+v?v+' or more':'off'],['m_max','mainF','Minutes left, at most',1,14,1,v=>v],['m_min','mainF','Minutes left, at least',1,14,1,v=>v],['m_mult','mainF','Multiplier above',1,2,.05,v=>(+v).toFixed(2)+'x'],
+['l_gap','lateF','Gap at least',0,500,10,v=>'$'+v],['l_mv','lateF','And in normal moves',0,5,.25,v=>+v?v+' or more':'off'],['l_max','lateF','Minutes left, at most',1,14,1,v=>v],['l_min','lateF','Minutes left, at least',1,14,1,v=>v],['l_mult','lateF','Multiplier up to',1,2,.05,v=>(+v).toFixed(2)+'x'],['usd','moneyF','Dollars per trade',1,100,1,v=>'$'+v]];
+const a=C.main_rule,b=C.late_rule,DEF={period:'all',m_on:a.enabled,m_gap:a.min_gap_dollars,m_mv:a.min_gap_moves,m_min:a.min_minutes_left,m_max:a.max_minutes_left,m_mult:a.min_multiplier,l_on:b.enabled,l_gap:b.min_gap_dollars,l_mv:b.min_gap_moves,l_min:b.min_minutes_left,l_max:b.max_minutes_left,l_mult:b.max_multiplier,usd:C.money.dollars_per_trade};
+let S={...DEF},hist=[];
+for(const[id,box,label,lo,hi,st]of F){const d=document.createElement('div');d.className='row';d.innerHTML=`<label for="${id}">${label}</label><output id="${id}_o"></output><input type="range" id="${id}" min="${lo}" max="${Math.max(hi,DEF[id])}" step="${st}">`;$(box).append(d)}
+$('period').innerHTML=(ND>45?`<option value="all">All ${ND} days</option><option value="90">Last 90 days</option>`:`<option value="all">All ${ND} days</option>`)+'<option value="30">Last 30 days</option>';
+// ---- backtest: same rules as bot/strategy.py, one trade per market, earliest minute first
+function run(s,from=0){const T=[];for(let m=0;m<N;m++){if(day[m]<from)continue;for(let l=14;l>=1;l--){const i=m*14+l-1,A=ask[i];if(!A||A-bid[i]>maxSpread)continue;const g=gap[i];if(!g)continue;
+ const up=g>0,c=(up?A:1000-bid[i])/1000;if(c<=0||c>=1)continue;const mu=1/c,ag=Math.abs(g)/100,nm=mv[i]?ag/(mv[i]*Math.sqrt(l)):0;let r=0;
+ if(s.m_on&&l>=s.m_min&&l<=s.m_max&&mu>s.m_mult&&ag>=s.m_gap&&nm>=s.m_mv)r=1;else if(s.l_on&&l>=s.l_min&&l<=s.l_max&&mu<=s.l_mult&&ag>=s.l_gap&&nm>=s.l_mv)r=2;
+ if(r){const w=up===!!yes[m];T.push({d:day[m],r,w,c,p:(w?1:0)-c-fee(c)});break}}}return T}
+function rng(seed){return()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function stat(T,usd,B=1000){const n=T.length;if(n<2)return{n};let w=0,p=0,c=0,u=0;const by=new Map;for(const t of T){w+=t.w;p+=t.p;c+=t.c+fee(t.c);u+=usd/t.c*t.p;const g=by.get(t.d)||[0,0];g[0]+=t.p;g[1]++;by.set(t.d,g)}
+ const G=[...by.values()],R=rng(7),o=[];for(let k=0;k<B;k++){let x=0,y=0;for(let j=0;j<G.length;j++){const g=G[R()*G.length|0];x+=g[0];y+=g[1]}o.push(x/y)}o.sort((x,y)=>x-y);
+ return{n,won:w/n,need:c/n,avg:100*p/n,lo:100*o[B*.025|0],hi:100*o[Math.min(B-1,B*.975|0)],usd:u}}
+// ---- drawing helpers
+const sg=(v,d=2)=>{const t=Math.abs(v).toFixed(d);return(+t===0?'':v>0?'+':'−')+t},money=v=>(v<0?'−$':'$')+Math.abs(v).toLocaleString('en-US',{maximumFractionDigits:Math.abs(v)<100?2:0,minimumFractionDigits:Math.abs(v)<100?2:0}),pc=v=>(100*v).toFixed(1)+'%';
+const nice=d=>new Date(d+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});
+function el(p,t,o,txt){const e=document.createElementNS(NS,t);for(const k in o)e.setAttribute(k,o[k]);if(txt!=null)e.textContent=txt;p.append(e);return e}
+function ticks(lo,hi,n=5){const r=(hi-lo)/n,m=10**Math.floor(Math.log10(r)),s=[1,2,5,10].map(x=>x*m).find(x=>x>=r),o=[];for(let v=Math.ceil(lo/s)*s;v<=hi+1e-9;v+=s)o.push(Math.round(v*1e6)/1e6);return o}
+function tip(e,t){const T=$('tip');T.textContent=t;T.style.display='block';const r=T.getBoundingClientRect(),x=e.clientX??e.target.getBoundingClientRect().left,y=e.clientY??e.target.getBoundingClientRect().top;T.style.left=Math.max(8,Math.min(innerWidth-r.width-8,x+14))+'px';T.style.top=(y-r.height-14<8?y+18:y-r.height-14)+'px'}
+const hide=()=>$('tip').style.display='none';
+const hov=(e,t)=>{e.setAttribute('tabindex',0);e.addEventListener('pointermove',v=>tip(v,t));e.addEventListener('focus',v=>tip(v,t));e.addEventListener('pointerleave',hide);e.addEventListener('blur',hide)};
+const table=(id,h,R)=>{const t=document.createElement('table'),add=(r,g)=>{const x=t.insertRow();for(const c of r){const y=document.createElement(g);y.textContent=c;x.append(y)}};add(h,'th');R.forEach(r=>add(r,'td'));$(id).replaceChildren(t)};
+const rows=(s)=>s.n<2?[s.n,'','','','','']:[s.n.toLocaleString('en-US'),pc(s.won),pc(s.need),sg(s.avg),`${sg(s.lo,1)} to ${sg(s.hi,1)}`,money(s.usd)];
+const HEAD=['Trades','Won','Needed','Cents per contract','Likely range','Profit'];
+const say=(n,s)=>s.n<2?`${n}\n${s.n} trades`:`${sg(s.avg)}¢ per contract\nLikely range ${sg(s.lo,1)} to ${sg(s.hi,1)}\n${n}, ${s.n.toLocaleString('en-US')} trades\nWon ${pc(s.won)}, needed ${pc(s.need)}`;
+// ---- charts
+function curve(T,from){const v=$('curve'),W=v.clientWidth,H=300,L=58,Rr=12,B=26;v.replaceChildren();const K=ND-from,Z=[0,1,2].map(()=>new Float64Array(K));for(const t of T){const u=S.usd/t.c*t.p;Z[0][t.d-from]+=u;Z[t.r][t.d-from]+=u}
+ for(const z of Z)for(let i=1;i<K;i++)z[i]+=z[i-1];let lo=0,hi=0;for(const z of Z)for(const x of z){lo=Math.min(lo,x);hi=Math.max(hi,x)}if(hi-lo<1)hi=lo+1;const pad=(hi-lo)*.06;lo-=pad;hi+=pad;
+ const X=i=>L+(W-L-Rr)*(K<2?0:i/(K-1)),Y=y=>8+(H-B-8)*(hi-y)/(hi-lo);
+ for(const y of ticks(lo,hi)){el(v,'line',{x1:L,x2:W-Rr,y1:Y(y),y2:Y(y),stroke:y?'var(--grid)':'var(--axis)','stroke-width':y?1:1.5});el(v,'text',{x:L-8,y:Y(y)+4,'text-anchor':'end'},(y<0?'−$':'$')+Math.abs(y).toLocaleString('en-US'))}
+ const nt=Math.min(W<500?3:6,K);for(let i=0;i<nt;i++){const k=Math.round(i*(K-1)/Math.max(1,nt-1));el(v,'text',{x:X(k),y:H-6,'text-anchor':i?i===nt-1?'end':'middle':'start'},nice(DAYS[k+from]))}
+ [[2,'--orange',S.l_on],[1,'--blue',S.m_on],[0,'--ink',1]].forEach(([k,c,on])=>on&&el(v,'path',{d:'M'+[...Z[k]].map((y,i)=>X(i).toFixed(1)+' '+Y(y).toFixed(1)).join('L'),fill:'none',stroke:`var(${c})`,'stroke-width':k?2:2.5,'stroke-linejoin':'round'}));
+ const h=el(v,'line',{y1:8,y2:H-B,stroke:'var(--axis)',visibility:'hidden'}),hit=el(v,'rect',{x:L,y:0,width:Math.max(0,W-L-Rr),height:H-B,fill:'transparent'});
+ hit.addEventListener('pointermove',e=>{const i=Math.max(0,Math.min(K-1,Math.round((e.clientX-v.getBoundingClientRect().left-L)/(W-L-Rr)*(K-1))));h.setAttribute('x1',X(i));h.setAttribute('x2',X(i));h.setAttribute('visibility','visible');tip(e,`${money(Z[0][i])} both rules\n${money(Z[1][i])} main rule\n${money(Z[2][i])} late rule\nby ${nice(DAYS[i+from])}`)});hit.addEventListener('pointerleave',()=>{hide();h.setAttribute('visibility','hidden')});
+ const st=Math.max(1,Math.ceil(K/14)),R=[];for(let i=K-1;i>=0;i-=st)R.unshift([nice(DAYS[i+from]),money(Z[0][i]),money(Z[1][i]),money(Z[2][i])]);table('curveT',['Up to','Both rules','Main rule','Late rule'],R)}
+function forest(id,R,unit=44){const v=$(id),W=v.clientWidth,narrow=W<620,L=narrow?12:Math.min(330,W*.36),H=R.length*unit*(narrow?1.35:1)+30,step=(H-30)/R.length;v.setAttribute('height',H);v.replaceChildren();const ok=R.filter(r=>r.s.n>=2);let lo=-1,hi=1;for(const r of ok){lo=Math.min(lo,r.s.lo);hi=Math.max(hi,r.s.hi)}lo=Math.max(lo,-12);hi=Math.min(hi,12);const p=(hi-lo)*.05;lo-=p;hi+=p;const cl=x=>Math.max(lo,Math.min(hi,x)),X=x=>L+(W-L-14)*(cl(x)-lo)/(hi-lo);
+ for(const t of ticks(lo,hi,narrow?4:7)){el(v,'line',{x1:X(t),x2:X(t),y1:0,y2:H-26,stroke:t?'var(--grid)':'var(--axis)','stroke-width':t?1:2});el(v,'text',{x:X(t),y:H-8,'text-anchor':'middle'},t?sg(t,t%1?1:0)+'¢':'0')}
+ R.forEach((r,i)=>{const y=i*step+step/2+(narrow?9:0);el(v,'text',{x:narrow?L:L-16,y:narrow?i*step+15:y+4,'text-anchor':narrow?'start':'end',class:'k'},r.n);if(r.s.n<2){el(v,'text',{x:X(0)+8,y:y+4},r.s.n+' trades');return}
+ const col=r.c||'var(--blue)';el(v,'line',{x1:X(r.s.lo),x2:X(r.s.hi),y1:y,y2:y,stroke:col,'stroke-width':3,'stroke-linecap':'round',opacity:.55});el(v,'circle',{cx:X(r.s.avg),cy:y,r:6,fill:col,stroke:'var(--bg)','stroke-width':2});hov(el(v,'rect',{x:0,y:i*step,width:W,height:step,fill:'transparent'}),r.t||say(r.n,r.s))})}
+const GAPS=[0,25,50,75,100,150,200,250,300,400,500];let gapR=[];
+function gaps(id,k,name,from){const v=$(id),W=v.clientWidth,H=260,L=40,Rr=20,B=40;v.replaceChildren();const P=GAPS.map(g=>({g,s:stat(run({...S,m_on:k==='m',l_on:k==='l',[k+'_gap']:g},from),S.usd,300)}));gapR.push(...P.map(q=>[`${name} $${q.g}`,...rows(q.s)]));const Q=P.filter(q=>q.s.n>=30);if(!Q.length)return;
+ let lo=-1,hi=1;for(const q of Q){lo=Math.min(lo,q.s.lo);hi=Math.max(hi,q.s.hi)}lo=Math.max(-12,lo);hi=Math.min(12,hi);const c=x=>Math.max(lo,Math.min(hi,x)),X=g=>L+(W-L-Rr)*g/500,Y=y=>8+(H-B-8)*(hi-c(y))/(hi-lo),col=k==='m'?'var(--blue)':'var(--orange)';
+ for(const y of ticks(lo,hi)){el(v,'line',{x1:L,x2:W-Rr,y1:Y(y),y2:Y(y),stroke:y?'var(--grid)':'var(--axis)','stroke-width':y?1:2});el(v,'text',{x:L-8,y:Y(y)+4,'text-anchor':'end'},y?sg(y,y%1?1:0)+'¢':'0')}
+ for(const g of[0,100,200,300,400,500])el(v,'text',{x:X(g),y:H-B+18,'text-anchor':'middle'},'$'+g);el(v,'text',{x:(L+W-Rr)/2,y:H-4,'text-anchor':'middle'},'Minimum gap');
+ el(v,'path',{d:'M'+Q.map(q=>X(q.g)+' '+Y(q.s.hi)).join('L')+'L'+[...Q].reverse().map(q=>X(q.g)+' '+Y(q.s.lo)).join('L')+'Z',fill:col,opacity:.14});el(v,'path',{d:'M'+Q.map(q=>X(q.g)+' '+Y(q.s.avg)).join('L'),fill:'none',stroke:col,'stroke-width':2,'stroke-linejoin':'round'});
+ const cur=S[k+'_gap'];el(v,'line',{x1:X(cur),x2:X(cur),y1:8,y2:H-B,stroke:'var(--ink2)','stroke-width':1.5,'stroke-dasharray':'6 4'});el(v,'text',{x:X(cur)+(cur>330?-6:6),y:18,'text-anchor':cur>330?'end':'start',class:'k'},'Yours $'+cur);
+ for(const q of Q){el(v,'circle',{cx:X(q.g),cy:Y(q.s.avg),r:5,fill:col,stroke:'var(--bg)','stroke-width':2});hov(el(v,'circle',{cx:X(q.g),cy:Y(q.s.avg),r:14,fill:'transparent'}),say(`Gap $${q.g} or more`,q.s))}}
+const HB=[0,25,50,75,100,150,200,300,1e9];let heatKey='';
+function heat(from){if(heatKey===''+from)return;heatKey=''+from;const G=HB.slice(1).map(()=>Array.from({length:14},()=>[0,0,0]));for(let m=0;m<N;m++){if(day[m]<from)continue;for(let l=1;l<=14;l++){const i=m*14+l-1,A=ask[i],g=gap[i];if(!A||!g||A-bid[i]>maxSpread)continue;const up=g>0,c=(up?A:1000-bid[i])/1000,w=up===!!yes[m],ag=Math.abs(g)/100,q=G[HB.findIndex(x=>x>ag)-1][l-1];q[0]++;q[1]+=(w?1:0)-c-fee(c);q[2]+=w}}
+ const h=$('heat');h.style.gridTemplateColumns='max-content repeat(14,minmax(40px,1fr))';h.replaceChildren();const add=(t,c)=>{const d=document.createElement('div');d.className=c;d.textContent=t;h.append(d);return d};
+ [...G].map((r,i)=>[r,i]).reverse().forEach(([r,i])=>{add(i===HB.length-2?'$300+':`$${HB[i]}–${HB[i+1]}`,'l');for(let l=14;l>=1;l--){const q=r[l-1],d=add('','c');if(q[0]<100){d.style.background='transparent';d.style.boxShadow='inset 0 0 0 1px var(--grid)';hov(d,`Only ${q[0]} trades`);continue}
+  const v=100*q[1]/q[0],k=Math.min(1,Math.abs(v)/6);d.textContent=sg(v,1);d.style.background=`color-mix(in oklab,light-dark(${v>0?'#257de0,#338ced':'#ec4647,#eb6263'}) ${Math.round(k*80)}%,var(--mid))`;d.style.color=k>.75?'#fff':'var(--ink)';hov(d,`${sg(v)}¢ per contract\n${l} min left, gap ${i===HB.length-2?'$300 or more':`$${HB[i]} to $${HB[i+1]}`}\n${q[0].toLocaleString('en-US')} trades, won ${pc(q[2]/q[0])}`)}});
+ add('Min left','l');for(let l=14;l>=1;l--)add(l,'')}
+function ideas(){const I=DATA.ideas;if(!I)return;$('ideasS').hidden=false;$('ideasSub').textContent=I.note;const R=I.rows.map(r=>({n:r.name,s:r,t:`${sg(r.avg)}¢ per contract\nLikely range ${sg(r.lo,1)} to ${sg(r.hi,1)}\n${r.n.toLocaleString('en-US')} trades, won ${pc(r.won)}`,c:r.lo>0?'var(--blue)':r.hi<0?'light-dark(#ec4647,#eb6263)':'var(--ink2)'}));forest('ideas',R,38);table('ideasT',['Idea','Trades','Won','Cents per contract','Likely range'],I.rows.map(r=>[r.name,r.n.toLocaleString('en-US'),pc(r.won),sg(r.avg),`${sg(r.lo,1)} to ${sg(r.hi,1)}`]))}
+// ---- redraw
+function draw(){for(const[id,,,,,,fmt]of F){$(id).value=S[id];$(id+'_o').textContent=fmt(S[id])}$('m_on').checked=S.m_on;$('l_on').checked=S.l_on;$('period').value=S.period;$('mainF').className=S.m_on?'':'off';$('lateF').className=S.l_on?'':'off';$('undo').disabled=!hist.length;
+ const from=S.period==='all'?0:Math.max(0,ND-S.period),T=run(S,from),half=from+Math.floor((ND-from)/2),all=stat(T,S.usd);const R=[{n:'Both rules',s:all,c:'var(--ink)'},{n:'Main rule',s:stat(T.filter(t=>t.r===1),S.usd)},{n:'Late rule',s:stat(T.filter(t=>t.r===2),S.usd),c:'var(--orange)'},{n:'Both, older half',s:stat(T.filter(t=>t.d<half),S.usd),c:'var(--ink2)'},{n:'Both, newer half',s:stat(T.filter(t=>t.d>=half),S.usd),c:'var(--ink2)'}];
+ if(all.n<2){$('head').textContent='No trades with these settings';$('why').textContent='Loosen the gap, the minutes or the multiplier.';$('nums').replaceChildren()}else{
+ $('head').textContent=all.lo>0?`These settings made ${money(all.usd)}. Promising, but not proof`:all.hi<0?`These settings lost ${money(-all.usd)}, and not by bad luck`:`These settings ${all.usd<0?'lost':'made'} ${money(Math.abs(all.usd))}, which could be luck`;
+ $('why').textContent=all.lo>0?'The whole likely range is above zero. If you found this by trying lots of sliders, expect it to do worse on new markets.':all.hi<0?'The whole likely range is below zero after fees.':`The likely range runs from ${sg(all.lo,1)} to ${sg(all.hi,1)} cents per contract, so it still includes zero.`;
+ $('nums').innerHTML=[[all.n.toLocaleString('en-US'),'pretend trades'],[pc(all.won),'won'],[pc(all.need),'needed to break even'],[sg(all.avg)+'¢','per contract, after fees']].map(([x,y])=>`<div><b>${x}</b><span>${y}</span></div>`).join('')}
+ $('curveSub').textContent=`$${S.usd} a trade, ${nice(DAYS[from])} to ${nice(DAYS[ND-1])}, after Kalshi's fee`;curve(T,from);forest('range',R);table('rangeT',['',...HEAD],R.map(r=>[r.n,...rows(r.s)]));gapR=[];gaps('gapM','m','Main',from);gaps('gapL','l','Late',from);table('gapT',['Rule and gap',...HEAD],gapR);heat(from);ideas();
+ $('yaml').textContent=`main_rule:\n  enabled: ${S.m_on}\n  min_minutes_left: ${S.m_min}\n  max_minutes_left: ${S.m_max}\n  min_multiplier: ${S.m_mult}\n  min_gap_dollars: ${S.m_gap}\n  min_gap_moves: ${S.m_mv}\n\nlate_rule:\n  enabled: ${S.l_on}\n  max_multiplier: ${S.l_mult}\n  min_gap_dollars: ${S.l_gap}\n  min_gap_moves: ${S.l_mv}\n  max_minutes_left: ${S.l_max}\n  min_minutes_left: ${S.l_min}\n\nmoney:\n  dollars_per_trade: ${S.usd}`}
+let q=0;const soon=()=>{if(!q)q=requestAnimationFrame(()=>{q=0;draw()})};
+function set(k,v,rec=true){if(S[k]===v)return;if(rec)hist.push({...S});S={...S,[k]:v};for(const r of'ml'){if(k===r+'_min'&&S[r+'_max']<v)S[r+'_max']=v;if(k===r+'_max'&&S[r+'_min']>v)S[r+'_min']=v}soon()}
+let drag=false;for(const[id]of F){$(id).addEventListener('input',e=>{set(id,+e.target.value,!drag);drag=true});$(id).addEventListener('change',()=>drag=false)}
+for(const id of['m_on','l_on'])$(id).addEventListener('change',e=>set(id,e.target.checked));$('period').addEventListener('change',e=>set('period',e.target.value));
+$('reset').addEventListener('click',()=>{hist.push({...S});S={...DEF,period:S.period};soon()});$('undo').addEventListener('click',()=>{if(hist.length){S=hist.pop();soon()}});
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('yaml').textContent);$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text above to copy it'}setTimeout(()=>$('copy').textContent='Copy settings',2000)});
+$('foot').textContent=`${N.toLocaleString('en-US')} markets, ${nice(DAYS[0])} to ${nice(DAYS[ND-1])}. Coinbase prices stand in for Robinhood, which keeps no long history. One trade per market. Daily limits are ignored.`;
+let w0=0;const ro=new ResizeObserver(()=>{const w=$('curve').clientWidth;if(w!==w0){w0=w;soon()}});
+const start=d=>{if(d&&d.S)S={...S,...d.S};draw();ro.observe($('curve'))};window.claude?.hot?.snapshot?.(()=>({S}));window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+window.lab={run,stat,DEF};
+}</script></body></html>

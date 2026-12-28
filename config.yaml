@@ -1,0 +1,69 @@
+# ============================================================
+#  YOUR SETTINGS. Change a number, save, then:
+#    uv run python -m bot backtest     see how it would have done last month
+#    uv run python -m bot paper        run it live with pretend money
+#  A running bot picks up saved changes within a few seconds.
+#  How eager each bot is: the sliders at http://localhost:8777
+# ============================================================
+
+# Gap = Robinhood BTC price minus Kalshi's target price, in dollars.
+# Multiplier = payout / cost, before fees. 1.2x is a contract at about 83 cents.
+
+main_rule:                  # enter ABOVE the multiplier
+  enabled: true
+  min_minutes_left: 8
+  max_minutes_left: 11
+  min_multiplier: 1.2       # must be higher than this
+  min_gap_dollars: 0      # last month: 100 lost about 1 cent per contract, 150 broke even
+  min_gap_moves: 1          # 0 = off. 1 = the gap must also be as big as the distance BTC normally moves in the time left
+
+late_rule:                  # enter at or BELOW the multiplier, close to the end
+  enabled: true
+  max_multiplier: 1.2
+  min_gap_dollars: 300      # the first blank you left, picked from the data
+  min_gap_moves: 1          # 0 = off. Same idea as above
+  max_minutes_left: 5       # the second blank you left, picked from the data
+  min_minutes_left: 1       # the last minute is skipped: Kalshi is already averaging the final price
+
+price:
+  robinhood_offset: 10       # subtract this from Robinhood's price first. It runs about 5-9 dollars high
+
+money:                      # pretend money for now
+  dollars_per_trade: 10
+  max_loss_per_day: 50      # stop entering for the day after losing this much
+  max_trades_per_day: 40
+
+safety:
+  max_quote_age_seconds: 5  # skip if Robinhood's price is older than this
+  max_spread: 0.03          # skip if the gap between buy and sell price is wider than this
+
+limit_test:                 # separate paper test: name a price and wait, instead of buying at once. It doesn't affect the rules above
+  enabled: true             # results are on the "Limit order test" page in Obsidian
+  wait_seconds: 60          # cancel the pretend order if it hasn't filled by then
+
+rule_tests:                 # two new rules tried on pretend money next to yours. They don't affect the rules above
+  enabled: true             # false turns both off. Results are on the "Rule tests" page in Obsidian
+  coinbase_price: true      # your rules, using Coinbase's price instead of Robinhood's
+  late_price_limit: true    # late rule only when the contract costs 98 cents or less
+
+chance_bot:                 # a second pretend bot, built like the one on GitHub. It doesn't affect the rules above
+  enabled: true             # results are on the "Chance bot" page in Obsidian
+  min_edge_cents: 2         # its chance of winning must beat the cost by this much, after fees
+  min_price_cents: 30       # never buys at this price or lower
+  dollars_per_trade: 10
+  max_loss_per_day: 50      # stops buying for the day
+  max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
+
+dip_bot:                    # Sam's idea: the main bot's pick, bought only after its price drops. It doesn't affect the bots above
+  enabled: true             # results are on the "Dip bot" page in Obsidian
+  min_drop_cents: 5         # its side must be at least this much cheaper than when it made the pick
+  still_ahead_moves: 0.5    # BTC must still be this far on its side of the target, in normal moves. 0 = just on its side
+
+solo_bot:                  # the candidate to run on its own one day: the main rule at Normal, on Coinbase's price. Locked in bot/solo.py so its test stays fair
+  enabled: true             # results and pass marks are on the "Solo bot" page in Obsidian
+  dollars_per_trade: 10
+  max_loss_per_day: 50      # stops buying for the day
+  max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
+
+other_devices:              # opening the live page on another PC, phone or tablet
+  can_look: true            # anyone on the same Wi-Fi can look, but only this Mac can move the sliders. false closes it

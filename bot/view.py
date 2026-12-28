@@ -1,0 +1,311 @@
+"""A live page showing every pretend bot and every bet, at http://localhost:8777. It starts with the bot, or by itself with: uv run python -m bot view
+It places nothing. The one thing it can change is how eager each pretend bot is, and only this computer can do that.
+Other devices on the same Wi-Fi can look, if other_devices is on in config.yaml."""
+import bisect, copy, datetime as dt, gzip, http.server, ipaddress, json, math, re, socket, statistics, threading, time, urllib.parse, webbrowser, zoneinfo
+from . import ai, eager, feeds, ledger, solo
+from .strategy import ROOT, decide, fee, load_config, moves, needed, stopped
+PORT, PAGE, MARKETS, BEAT = 8777, ROOT/"bot"/"view.html", ROOT/"data"/"view_markets.json", ROOT/"data"/"alive"
+LINES = ROOT/"data"/"view_lines.json"      # the live chart so far, so a restart in the middle of a market keeps it
+WEIGHTS = json.loads((ROOT/"bot"/"chance_model.json").read_text())["weights"]
+CANDLES = "https://api.exchange.coinbase.com/products/BTC-USD/candles"
+BOTS = [("main", "Main bot", "Your rules, on Robinhood's price"), ("chance", "Chance bot", "Works out its own chance and buys when that beats the price"), ("coinbase", "Coinbase's price", "Your rules, but on Coinbase's price instead of Robinhood's"),
+        ("late98", "Late at 98¢ or less", "Only the late rule, and only at 98¢ or less"), ("limit", "Limit orders", "Offers a price and waits, instead of buying at once"), ("dip", "Dip bot", "The main bot's pick, bought only after its price drops"), ("solo", "Solo bot", "The main rule at Normal, locked. The one that may run on its own one day")]
+_lock, _live, _asked = threading.Lock(), {}, [0]      # the market on screen; when a page last asked
+_new, _count = threading.Condition(), [1]      # goes up each time there are new prices, so a page can wait for them instead of asking again and again
+
+def beat(): BEAT.touch()      # the bot does this every few seconds, so the page knows it's running
+
+def close_of(ticker):
+    """KXBTC15M-26DEC271600-00 closes at 4:00 PM New York time on 27 Dec 2026."""
+    return dt.datetime.strptime(ticker.split("-")[1].title(), "%y%b%d%H%M").replace(tzinfo=zoneinfo.ZoneInfo("America/New_York")).timestamp()
+
+def bet(bot, r, price, n, pnl, cost_fee, entered=None):
+    result = r["result"] or "open"
+    if bot == "limit" and not n: result = "not filled" if r["result"] or r["seconds_to_fill"] else "waiting"
+    return dict(bot=bot, ticker=r["ticker"], at=feeds.iso(entered or r["entered"]), close=close_of(r["ticker"]), side=r["side"], rule=r.get("rule", ""), price=price, contracts=n, staked=round(n*price, 2), fee=cost_fee,
+                gap=float(r["gap"]), left=float(r["minutes_left"]), chance=float(r["chance"]) if r.get("chance") else None, edge=float(r["edge"]) if r.get("edge") else None, eager=eager.at(r), need=float(r["need"]) if r.get("need") else None, first=float(r["first_cost"]) if r.get("first_cost") else None, picked=feeds.iso(r["picked_at"]) if r.get("picked_at") else None, ahead=float(r["ahead"]) if r.get("ahead") else None, result=result, pnl=float(pnl or 0))
+
+def bets():
+    f = float; out = [bet("main", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in ledger.read()]
+    out += [bet("chance", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in ledger.read(ROOT/"data"/"chance_trades.csv")]
+    tests = ledger.read(ROOT/"data"/"rule_tests.csv"); out += [bet(r["test"], r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in tests if r["test"] != "today"]
+    lim = ledger.read(ROOT/"data"/"limit_test.csv"); out += [bet("limit", r, f(r["limit_price"]), f(r["filled"] or 0), r["limit_pnl"], 0, r["signal_at"]) for r in lim]
+    dips = ledger.read(ROOT/"data"/"dip_trades.csv"); out += [bet("dip", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in dips if r["entered"]]
+    out += [bet("solo", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in ledger.read(ROOT/"data"/"solo_trades.csv")]
+    copy = [r for r in tests if r["test"] == "today" and r["result"]]; total = lambda x, k="pnl": sum(f(r[k]) for r in x); cash = lambda v: f"{'-' if v < 0 else '+'}${abs(v):,.2f}"
+    versus = {"coinbase": f"Same rules on Robinhood's price: {cash(total(copy))}", "late98": f"Late rule with no price limit: {cash(total([r for r in copy if r['rule'] == 'late']))}",
+              "limit": f"Buying at once on the same signals: {cash(total([r for r in lim if r['result']], 'now_pnl'))}", "dip": f"Buying all its picks at once: {cash(total([r for r in dips if r['result']], 'now_pnl'))}"}
+    return sorted(out, key=lambda b: b["at"]), versus
+
+def candles(a, b):
+    """Coinbase's price at the end of each minute from a to b."""
+    x = feeds._get(CANDLES, granularity=60, start=int(a)-60, end=int(b)); return sorted([c[0]+60, float(c[4])] for c in x if a <= c[0]+60 <= b)
+
+def market(ticker):
+    """Target, result and BTC's path for one market. Finished markets are kept on disk."""
+    with _lock: known = json.loads(MARKETS.read_text()) if MARKETS.exists() else {}
+    if ticker in known: return known[ticker]
+    m = feeds._get(f"{feeds.KALSHI}/markets/{ticker}")["market"]; end = feeds.iso(m["close_time"]); v = m.get("expiration_value")
+    out = dict(ticker=ticker, target=float(m["floor_strike"]), close=end, result=m.get("result") or "", final=float(str(v).replace(",", "")) if v else None, path=candles(end-900, min(end, time.time())))
+    if out["result"] and len(out["path"]) >= 12:
+        with _lock:
+            known = json.loads(MARKETS.read_text()) if MARKETS.exists() else {}; known[ticker] = out
+            tmp = MARKETS.with_suffix(".tmp"); tmp.write_text(json.dumps(known)); tmp.replace(MARKETS)
+    return out
+
+def signal(cfg, m, price, age, b, now, stop=None, most=1, whose="Robinhood"):
+    """What a bot's rules say this second, and what is still missing. The yes or no comes from the same decide() the bots use."""
+    from .paper import fill
+    left = (m["close"]-now)/60; move = m.get("move") or 0; gap = price-cfg["price"]["robinhood_offset"]-m["target"]; side = "up" if gap > 0 else "down"; rules = []
+    for name, r in (("main", cfg["main_rule"]), ("late", cfg["late_rule"])):
+        if r["enabled"]: rules.append(dict(name=name, opens=m["close"]-60*r["max_minutes_left"], closes=m["close"]-60*r["min_minutes_left"], dollars=r["min_gap_dollars"], moves=r.get("min_gap_moves", 0),
+                                           mult=r["min_multiplier"] if name == "main" else r["max_multiplier"], most=most))
+    rules.sort(key=lambda r: r["opens"]); on = [r for r in rules if r["opens"] <= now <= r["closes"]]; later = [r for r in rules if r["opens"] > now]
+    usd = cfg["money"]["dollars_per_trade"]; (nu, cu), (nd, cd) = fill(b["up"], usd), fill(b["down"], usd); n, cost = (nu, cu) if side == "up" else (nd, cd)
+    price_ok = lambda r: bool(cost) and 0 < cost < 1 and cost <= most+1e-9 and (1/cost > r["mult"] if r["name"] == "main" else 1/cost <= r["mult"]); need = lambda r, x: needed(dict(min_gap_dollars=r["dollars"], min_gap_moves=r["moves"]), move, x)
+    r = next((x for x in on if price_ok(x)), on[0] if on else later[0] if later else None); at = left if on else (m["close"]-r["opens"])/60 if r else 0
+    problem = f"{whose}'s price is {age:.0f} seconds old" if age > cfg["safety"]["max_quote_age_seconds"] else "Nobody is selling on one side" if not b["up"] or not b["down"] else \
+        "Kalshi's buy and sell prices are too far apart" if b["up"][0][0]+b["down"][0][0]-1 > cfg["safety"]["max_spread"] else "BTC's normal move isn't known yet" if not move else stop or ""
+    go = None if problem or not cost or cost > most+1e-9 else decide(cfg, price, m["target"], left, cu, cd, move)[0]
+    return dict(at=now, state="buy" if go else "wait" if on else "soon" if later else "over", side=side, gap=round(gap, 2), price=round(price, 2), cost=cost, contracts=n, stake=usd, fee=round(n*fee(cost), 2) if cost else 0, problem=problem, move=move,
+                rule=r["name"] if r else "", need=round(need(r, at), 2) if r else None, limit=1/r["mult"] if r else None, price_ok=price_ok(r) if r else False, gap_ok=abs(gap) >= need(r, at) if r else False, opens=r["opens"] if r else None, closes=r["closes"] if r else None,
+                rules=rules, offset=cfg["price"]["robinhood_offset"], most=most, dollars=r["dollars"] if r else 0, moves=r["moves"] if r else 0, left=round(at, 2))
+
+def chance_signal(o, m, price, age, b, now, weights, stop=None):
+    """The same for the chance bot, which looks once a minute, just after each full minute left."""
+    from .chance import chance, choose, SPREAD, MAX_AGE
+    from .paper import fill
+    left = (m["close"]-now)/60; gap = price-m["target"]; move = m.get("move") or 0; side = "up" if gap > 0 else "down"; opens, closes = m["close"]-14*60, m["close"]-45
+    problem = f"Coinbase's price is {age:.0f} seconds old" if age > MAX_AGE else "Nobody is selling on one side" if not b["up"] or not b["down"] else "Kalshi's buy and sell prices are too far apart" if b["up"][0][0]+b["down"][0][0]-1 > SPREAD+1e-9 else "BTC's normal move isn't known yet" if not move else stop or ""
+    out = dict(at=now, kind="chance", state="soon" if now < opens else "over" if now > closes else "wait", side=side, gap=round(gap, 2), problem=problem, move=move, opens=opens, closes=closes, need=o["min_edge_cents"], cheapest=o["min_price_cents"], next_look=round((left-math.floor(left))*60 if left <= 14 else (left-14)*60, 1))
+    if not b["up"] or not b["down"] or not move or left <= 0: return {**out, "chance": None, "cost": None, "edge": None}
+    mid = (b["up"][0][0]+1-b["down"][0][0])/2; p = chance(moves(gap, move, left)*(1 if gap > 0 else -1), left, mid, weights); go, n, cost, p, edge, why = choose(p, gap, fill(b["up"], o["dollars_per_trade"]), fill(b["down"], o["dollars_per_trade"]), o)
+    if go and out["state"] == "wait" and not problem: out["state"] = "buy"
+    return {**out, "chance": round(p, 4), "cost": cost, "fee": fee(cost) if cost else 0, "edge": round(100*edge, 2) if edge is not None else None, "price_ok": bool(cost) and 100*cost > o["min_price_cents"], "edge_ok": edge is not None and edge*100 >= o["min_edge_cents"]}
+
+def dip_signal(cfg, m, price, age, b, now, pick, stop=None):
+    """The dip bot looks for the main bot's pick first (the same checks as the main bot), then waits for that side to get cheaper."""
+    from . import dip
+    from .paper import fill
+    s = signal(dip.rules(cfg), m, price, age, b, now, stop); o = dip.settings(cfg); s["phase"] = "look"
+    if not pick: return {**s, "state": "wait" if s["state"] == "buy" else s["state"]}      # a pick isn't a bet yet
+    left = (m["close"]-now)/60; gap = price-cfg["price"]["robinhood_offset"]-m["target"]; n, cost = fill(b[pick["side"]], cfg["money"]["dollars_per_trade"]); ok = dip.ready(o, pick, gap, m.get("move"), left, cost); problem = s["problem"]
+    return dict(s, phase="dip", side=pick["side"], cost=cost, contracts=n, first=float(pick["first_cost"]), picked=feeds.iso(pick["picked_at"]), below=round(float(pick["first_cost"])-o["min_drop_cents"]/100, 4), drop=o["min_drop_cents"], ahead=round(dip.ahead(pick["side"], gap, m["move"], left), 2) if m.get("move") and left > 0 else None, still=o["still_ahead_moves"],
+                need=round(o["still_ahead_moves"]*(m.get("move") or 0)*math.sqrt(max(left, 0)), 2), closes=m["close"]-60*dip.LAST, state="over" if not ok["time_ok"] else "buy" if all(ok.values()) and not problem else "wait", **ok)
+
+def solo_signal(o, m, price, age, b, now, stop=None):
+    """The solo bot looks once a minute too. Its yes or no comes from the same checks the bot uses."""
+    from . import solo
+    from .paper import fill
+    left = (m["close"]-now)/60; gap = price-m["target"]; side = "up" if gap > 0 else "down"; opens, closes = m["close"]-60*solo.RULE["first"], m["close"]-60*solo.RULE["last"]+15; t = solo.trends(m["minutes"], price, now) if len(m.get("minutes") or []) > 62 else None; n, cost = fill(b[side], o["dollars_per_trade"])
+    problem = f"Coinbase's price is {age:.0f} seconds old" if age > solo.MAX_AGE else "Nobody is selling on one side" if not b["up"] or not b["down"] else "Kalshi's buy and sell prices are too far apart" if b["up"][0][0]+b["down"][0][0]-1 > solo.SPREAD+1e-9 else "BTC's past hour isn't known yet" if not t else stop or ""
+    out = dict(at=now, kind="solo", state="soon" if now < opens else "over" if now > closes else "wait", side=side, gap=round(gap, 2), cost=cost, problem=problem, opens=opens, closes=closes, next_look=round((left-math.floor(left))*60 if left <= solo.RULE["first"] else (left-solo.RULE["first"])*60, 1), most=solo.RULE["most"], need=None, gap_ok=False, price_ok=False)
+    if not t or left <= 0: return out
+    c = solo.checks(gap, left, t, cost); go = solo.happy({**c, "time_ok": True})
+    return {**out, "need": round(solo.RULE["ahead"]*t["move"]*math.sqrt(left), 2), "gap_ok": c["gap_ok"], "price_ok": c["price_ok"], "state": "buy" if go and out["state"] == "wait" and not problem else out["state"]}
+
+def signals(cfg, m, rh, cb, b, now):
+    """Every bot's view of this second. rh and cb are (price, age in seconds)."""
+    from . import chance, dip, limit, paper, side, solo
+    today, halt = dt.date.today(), "The STOP file is on" if stopped() else None; mine = paper.blocked(cfg, [t for t in ledger.read() if t["ticker"] != m["ticker"]], today)
+    fixed = lambda rules: dict(copy.deepcopy(rules), money=dict(cfg["money"], dollars_per_trade=side.STAKE), safety=dict(max_quote_age_seconds=side.MAX_AGE, max_spread=side.SPREAD))
+    out = dict(main=signal(eager.rules(cfg, "main"), m, *rh, b, now, halt or mine and f"The bot has hit its {mine}"), late98=signal(eager.rules(fixed(side.LATE_ONLY), "late98"), m, *rh, b, now, halt, .98), limit=signal(eager.rules(limit.test_config(cfg), "limit"), m, *rh, b, now, halt))
+    dips = ledger.read(dip.CSV); why = paper.blocked(cfg, [r for r in dips if r["entered"] and r["ticker"] != m["ticker"]], today)
+    out["dip"] = dip_signal(cfg, m, *rh, b, now, next((r for r in dips if r["ticker"] == m["ticker"]), None), halt or why and f"The bot has hit its {why}")
+    if cb:
+        out["coinbase"] = signal(eager.rules(fixed(side.RULES), "coinbase"), m, *cb, b, now, halt, whose="Coinbase"); o = eager.edge(chance.settings(cfg)); why = None if halt else chance.blocked(o, [r for r in ledger.read(chance.TRADES) if r["ticker"] != m["ticker"]], today)
+        out["chance"] = chance_signal(o, m, *cb, b, now, WEIGHTS, halt or why and f"The bot has hit its {why}" )
+        o = solo.settings(cfg); why = None if halt else chance.blocked(o, [r for r in ledger.read(solo.CSV) if r["ticker"] != m["ticker"]], today); out["solo"] = solo_signal(o, m, *cb, b, now, halt or why and f"The bot has hit its {why}")
+    return out
+
+def track(m, now):
+    """Adds Coinbase's latest price to its line. If nobody was watching for a while, Coinbase's own minute prices fill the hole. Robinhood has no such history, so its line just has a gap."""
+    p, at = feeds.coinbase(); m["coinbase_at"] = at; line = m["coinbase"]; since = line[-1][0] if line else m["close"]-900
+    if now-since > 90: line = line+[c for c in candles(since+1, now-1)]
+    m["coinbase"] = line+[[round(now, 1), round(p, 2)]]
+
+def track_kalshi(m):
+    """Kalshi's own line comes with its history, so it's always complete. Every third second is plenty for the chart."""
+    line = feeds.kalshi_line(m["ticker"], m["close"]-900); m["kalshi"] = line[:-1][::3]+line[-1:]
+
+def track_source(key):
+    """Follows one of the exchanges behind Kalshi's price. Each has its own loop, so a slow one can't hold up the others or the signal."""
+    pace = 1
+    while True:
+        m = _live.get("market"); now = time.time(); rest = 0
+        if m and now < m["close"]:
+            try: add_price(m, key, feeds.source(key), now); m["sources_off"][key] = False
+            except Exception as e:
+                m["sources_off"][key] = True; rest = told_to_wait(e)
+                if rest: pace = min(6, pace*2)      # it said we ask too often, so ask less often from now on
+        time.sleep(rest or pace*(1 if not m else 2 if now-_asked[0] < 20 else 8))
+
+def told_to_wait(e):
+    """Seconds an exchange asked us to stay away, or 0."""
+    r = getattr(e, "response", None)
+    if r is None or r.status_code != 429: return 0
+    try: return max(5, min(900, int(r.headers.get("Retry-After", 60))))
+    except ValueError: return 60
+
+def add_price(m, key, price, now):
+    line = m["sources"][key]; since = line[-1][0] if line else m["close"]-900
+    if now-since > 90:
+        try: line = line+feeds.source_history(key, since+1, now-1)
+        except Exception: pass      # the hole stays a hole
+    m["sources"][key] = line+[[round(now), round(price, 2)]]
+
+def average(m, now):
+    """The exchanges behind Kalshi's price, put together every 2 seconds. -> (their average, the middle one of them), each [[time, price]]. Needs at least 5 of the 7."""
+    lines = [L for L in (m["coinbase"], *m["sources"].values()) if L]; keys = [[p[0] for p in L] for L in lines]; mean, middle = [], []
+    def at(L, K, t):
+        i = bisect.bisect_right(K, t)-1
+        if i < 0: return None
+        if i+1 < len(K): a, b = L[i], L[i+1]; return a[1]+(b[1]-a[1])*(t-a[0])/(b[0]-a[0]) if b[0]-a[0] <= 65 else None
+        return L[i][1] if t-K[i] <= 25 else None
+    start = math.ceil(m["close"]-900)
+    for t in [*range(start, int(now), 2), now]:
+        v = [p for L, K in zip(lines, keys) if (p := at(L, K, t)) is not None]
+        if len(v) >= 5: mean.append([round(t, 1), round(sum(v)/len(v), 2)]); middle.append([t, statistics.median(v)])
+    return mean, middle
+
+def new_market(o):
+    m = dict(ticker=o["ticker"], target=o["target"], close=o["close_ts"], path=[], coinbase=[], kalshi=[], kalshi_trouble="", sources={k: [] for k in feeds.SOURCES}, sources_off={}, up=None, down=None, move=0, move_at=0, trouble="",
+             average=[], middle=[], minutes=[], mids=[], tape=[], tape_id=0, events=[], ai=None, ai_line=[], ai_seen=[math.ceil(r["minutes_left"]) for r in ai.waiting()["looks"] if r["ticker"] == o["ticker"]])
+    try: old = json.loads(LINES.read_text())
+    except (OSError, ValueError): old = {}
+    if old.get("ticker") == m["ticker"]: m.update(path=old["path"], coinbase=old["coinbase"], sources={k: old["sources"].get(k, []) for k in feeds.SOURCES}, events=old.get("events", []), ai_line=old.get("ai_line", []))
+    return m
+
+def keep_lines(m):
+    tmp = LINES.with_suffix(".tmp"); tmp.write_text(json.dumps({k: m[k] for k in ("ticker", "path", "coinbase", "sources", "events", "ai_line")})); tmp.replace(LINES)
+
+def follow():
+    """Follows the open market from start to end, so both lines are there when you open the page. Faster while a page is open."""
+    saved = 0
+    while True:
+        m = _live.get("market")
+        try:
+            now = time.time()
+            if not m or now >= m["close"]:
+                o = feeds.open_market(); _live["signals"] = {}
+                m = _live["market"] = new_market(o) if o else None
+            if m:
+                try: track(m, time.time()); m["trouble"] = ""
+                except Exception: m["trouble"] = "Coinbase isn't answering"      # the signal only needs Robinhood and Kalshi's order book, so carry on
+                try: track_kalshi(m); m["kalshi_trouble"] = ""
+                except Exception: m["kalshi_trouble"] = "Kalshi's price isn't answering"
+                p, at = feeds.robinhood(); now = time.time(); m["path"] = m["path"]+[[round(now, 1), round(p, 2)]]
+                if now-m["move_at"] > 60: m["minutes"] = feeds.minutes(); m["move"] = feeds.usual_move(m["minutes"]); m["move_at"] = now
+                b = feeds.book(m["ticker"]); now = time.time(); cfg = load_config()
+                m["up"], m["down"] = (b[s][0][0] if b[s] else None for s in ("up", "down"))
+                m["average"], m["middle"] = average(m, now)
+                try: new, m["tape_id"] = feeds.trades(m["tape_id"]); m["tape"] = [x for x in m["tape"]+new if x[0] > now-120]
+                except Exception: pass      # the AI does without it for a moment
+                try: ai.watch(m, b, now)
+                except Exception as e: m["ai"] = dict(at=now, problem="Something went wrong, trying again"); print(f"  AI: {type(e).__name__}: {e}", flush=True)
+                _live["signals"] = signals(cfg, m, (p, now-at), (m["coinbase"][-1][1], now-m["coinbase_at"]) if m.get("coinbase_at") else None, b, now)
+        except Exception as e: _live["problem"] = f"{type(e).__name__}"
+        else: _live.pop("problem", None)
+        if m and time.time()-saved > 5:
+            try: keep_lines(m); saved = time.time()
+            except OSError: pass
+        with _new: _count[0] += 1; _new.notify_all()
+        time.sleep(1.2 if time.time()-_asked[0] < 20 else 5)
+
+def state():
+    _asked[0] = time.time(); every, versus = bets(); seen = BEAT.stat().st_mtime if BEAT.exists() else 0; c = load_config(); on = seen > time.time()-60; o = c.get("rule_tests") or {}
+    running = dict(main=True, chance=(c.get("chance_bot") or {}).get("enabled"), limit=(c.get("limit_test") or {}).get("enabled"), coinbase=o.get("enabled") and o.get("coinbase_price"), late98=o.get("enabled") and o.get("late_price_limit"), dip=(c.get("dip_bot") or {}).get("enabled"), solo=(c.get("solo_bot") or {}).get("enabled"))
+    level = eager.levels(); names = []; m = _live.get("market"); a, b = c["main_rule"], c["late_rule"]; span = lambda r: [r["max_minutes_left"], r["min_minutes_left"]]; frozen = [[11, 8], [5, 1]]
+    windows = dict(main=[span(r) for r in (a, b) if r["enabled"]], chance=[[14, 0.75]], coinbase=frozen, late98=[[5, 1]], limit=[[11, 8], [5, 2]], dip=[[a["max_minutes_left"], 1 if ((_live.get("signals") or {}).get("dip") or {}).get("phase") == "dip" else a["min_minutes_left"]]], solo=[[11, 7.75]])
+    for k, name, what in BOTS:
+        d = [x for x in every if x["bot"] == k and x["result"] in ("won", "lost")]; n = len(d); split = {}
+        for x in d: z = split.setdefault(x["eager"], dict(n=0, won=0, profit=0)); z["n"] += 1; z["won"] += x["result"] == "won"; z["profit"] = round(z["profit"]+x["pnl"], 2)
+        names.append(dict(key=k, name=name, what=what, on=bool(running[k]), versus=versus.get(k, "") if n and set(split) == {"Normal"} else "", eager=level.get(k, 0), choices=eager.choices(k, c) if k in level else solo.CHOICES, split=split, windows=windows[k], finished=n, won=sum(b["result"] == "won" for b in d), profit=round(sum(b["pnl"] for b in d), 2),
+                          needed=statistics.mean(b["price"]+(0 if k == "limit" else fee(b["price"])) for b in d) if n else None))
+    return dict(now=time.time(), n=_count[0], running=on, seen=seen, stopped=stopped(), market=m and {k: v for k, v in m.items() if k not in ("minutes", "middle", "mids", "tape", "ai_was")}, exchanges=[["coinbase", "Coinbase"]]+[[k, x[0]] for k, x in feeds.SOURCES.items()], signals=_live.get("signals") or {}, problem=_live.get("problem"), bots=names, bets=every)
+
+def sharing():
+    try: return bool((load_config().get("other_devices") or {}).get("can_look"))
+    except Exception: return False      # a half-saved config.yaml closes it
+
+def names():
+    """Where other devices find this Mac: its address on the Wi-Fi, which can change, and its name, which doesn't."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try: s.connect(("192.0.2.1", 9)); ip = s.getsockname()[0]      # sends nothing, only asks which address would be used
+        except OSError: ip = None
+    return ip, socket.gethostname().split(".")[0]+".local"
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    look_only = False
+    def local(self): return (self.headers.get("Host") or "").split(":")[0] in ("localhost", "127.0.0.1")      # other websites can't reach it by renaming themselves
+    def do_POST(self):
+        """Moves one eagerness slider. The extra header and the origin check stop other websites from doing it."""
+        came, size = self.headers.get("Origin"), self.headers.get("Content-Length") or ""; mine = came is None or urllib.parse.urlparse(came).netloc == self.headers.get("Host")
+        if not self.local() or not mine or self.headers.get("X-Bots") != "1": return self.send_error(403)
+        if self.path != "/eager" or not size.isdigit() or int(size) > 200: return self.send_error(400)
+        try: j = json.loads(self.rfile.read(int(size))); x = eager.save(j["bot"], j["level"])
+        except (ValueError, KeyError, TypeError): return self.send_error(400)
+        print(f"  eagerness: {j['bot']} is now {eager.NAMES[j['level']]}", flush=True); self.reply(json.dumps(x).encode())
+    def do_GET(self):
+        if not self.local(): return self.send_error(403)
+        u = urllib.parse.urlparse(self.path)
+        try:
+            if u.path == "/": return self.reply(PAGE.read_bytes(), "text/html; charset=utf-8")
+            if u.path == "/state":
+                after = urllib.parse.parse_qs(u.query).get("after", [""])[0]; _asked[0] = time.time()
+                with _new: _new.wait_for(lambda: str(_count[0]) != after, 2.5)
+                return self.reply(json.dumps(dict(state(), look_only=self.look_only, link=link())).encode())
+            if u.path == "/ai": return self.reply(json.dumps(ai.mind()["summary"]).encode())
+            if u.path == "/market":
+                t = urllib.parse.parse_qs(u.query).get("ticker", [""])[0]
+                if re.fullmatch(r"KXBTC15M-\w{11}-\d\d", t): return self.reply(json.dumps(market(t)).encode())
+            self.send_error(404)
+        except (BrokenPipeError, ConnectionResetError): pass
+        except Exception as e:
+            try: self.send_error(500, type(e).__name__)
+            except OSError: pass
+    def reply(self, body, kind="application/json"):
+        small = len(body) > 2000 and "gzip" in (self.headers.get("Accept-Encoding") or ""); body = gzip.compress(body, 1) if small else body
+        self.send_response(200); self.send_header("Content-Type", kind); [self.send_header("Content-Encoding", "gzip")] if small else None; self.send_header("Content-Length", str(len(body))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(body)
+    def log_message(self, *a): pass
+
+class Guest(Handler):
+    """For other devices: they can look and nothing else. Only answers devices on the same network, never the internet."""
+    look_only = True
+    def local(self):
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+        try: ipaddress.ip_address(host); known = True      # another website can rename itself to a name, but not to an address
+        except ValueError: known = host.lower() == names()[1].lower()
+        return known and not ipaddress.ip_address(self.client_address[0]).is_global and sharing()
+    def do_POST(self): self.send_error(403)
+
+class Server(http.server.ThreadingHTTPServer): daemon_threads = True
+
+_guests = []
+def link(): ip = names()[0]; return f"http://{ip}:{PORT}" if _guests and ip and sharing() else None
+
+def let_others_look(port=PORT):
+    """A second door for other devices. Changes to can_look in config.yaml count within seconds."""
+    while not _guests:
+        if sharing():
+            try: s = Server(("0.0.0.0", port), Guest)
+            except OSError as e: print(f"  Other devices can't open the page: {e}", flush=True); return
+            _guests.append(s); print(f"  Other devices on this Wi-Fi can look at {link()}", flush=True); s.serve_forever()
+        time.sleep(5)
+
+def serve(port=PORT):
+    s = Server(("127.0.0.1", port), Handler); threading.Thread(target=follow, daemon=True).start()
+    for k in feeds.SOURCES: threading.Thread(target=track_source, args=(k,), daemon=True).start()
+    threading.Thread(target=let_others_look, daemon=True).start(); ai.start(); return s
+
+def start():
+    """Called by the bot. If a page server is already running, that one keeps working."""
+    try: s = serve()
+    except OSError: print(f"The bot page is already open at http://localhost:{PORT}", flush=True); return
+    threading.Thread(target=s.serve_forever, daemon=True).start(); print(f"See the bots at http://localhost:{PORT}", flush=True)
+
+def run(show=True):
+    if show: threading.Timer(.7, webbrowser.open, (f"http://localhost:{PORT}",)).start()
+    try: s = serve()
+    except OSError: time.sleep(1.5); print(f"Already running at http://localhost:{PORT}"); return
+    print(f"The bots are at http://localhost:{PORT}. Stop with Ctrl+C.", flush=True); s.serve_forever()

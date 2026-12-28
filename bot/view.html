@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BTC 15-minute bots</title>
+<style>
+:root{color-scheme:light;--page:#f7f7f6;--card:#fff;--ink:#191919;--soft:#666;--line:#e6e6e4;--grid:#ededeb;--won:#257de0;--lost:#dc3c3d;--none:#8a8a88;--pick:#eef4fc;--go:#00790f;--goline:#008a17;--soon:#fbb315;--rh:#f47230;--cb:#257de0;--rhfill:#f47230;--rhtext:#191919;--cbfill:#1f6fcb;--avg:#00a0c4;--kr:#00b894;--bs:#f2a600;--ge:#ee7fac;--cr:#008a17;--bu:#6a4ce2;--lm:#ec4647}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#111;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#2e2e2e;--grid:#262626;--won:#338ced;--lost:#eb6263;--none:#858585;--pick:#1b2a3b;--go:#00790f;--goline:#0aac23;--soon:#fbb315;--rh:#e76624;--cb:#338ced;--rhfill:#e76624;--rhtext:#191919;--cbfill:#1f6fcb;--avg:#22c7e6;--kr:#00a888;--bs:#d28e05;--ge:#e24d8b;--cr:#0aac23;--bu:#9887ef;--lm:#eb6263}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1160px;margin:0 auto;padding:28px 20px 60px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+header{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between}
+h1{font-size:22px;font-weight:600;margin:0}h2{font-size:16px;font-weight:600;margin:0}
+p{margin:0}.soft{color:var(--soft)}.small{font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--none)}.dot.on{background:#0aac23}.dot.off{background:var(--lost)}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.tile{border:1px solid var(--line);border-radius:8px;padding:10px 14px;min-width:0}.tile .name{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--soft)}.tile .name i{width:14px;height:4px;border-radius:2px;flex:none}
+.tile .num{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.35;display:block}
+.live{font-variant-numeric:tabular-nums;white-space:nowrap}.dg{display:inline-block;position:relative;clip-path:inset(0);text-align:center}.dg i{visibility:hidden;font-style:normal}.dg b{position:absolute;left:0;top:0;white-space:pre;font-weight:inherit!important;font-size:inherit!important;user-select:none;-webkit-user-select:none}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.dir{font-size:.55em;color:var(--soft);margin-left:6px;vertical-align:.16em}
+header.bar1{position:sticky;top:0;z-index:5;background:var(--page);margin:-28px -20px 0;padding:14px 20px 10px;align-items:center;gap:8px 18px}.tag{font-size:12.5px;font-weight:600;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:2px 8px;margin-left:10px;vertical-align:3px}
+nav{display:flex;gap:4px;background:var(--grid);border-radius:9px;padding:3px}nav button{border:0;background:none;padding:6px 16px;border-radius:7px;font-weight:600;color:var(--soft)}nav button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
+.tab{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}.two{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}.two>.card{display:flex;flex-direction:column}
+.kick{font-size:13px;font-weight:600;color:var(--soft);display:flex;justify-content:space-between;gap:10px;padding:14px 22px 0}.sure{height:10px;border-radius:5px;background:var(--grid);position:relative;margin:4px 0 6px}.sure i{position:absolute;top:0;bottom:0;border-radius:5px;background:var(--ink)}.sure u{position:absolute;top:-4px;height:18px;width:2px;background:var(--none);left:50%}.sure s{position:absolute;top:-3px;width:16px;height:16px;border-radius:50%;margin-left:-8px;border:3px solid var(--ink);background:var(--card)}
+.body{padding:0 22px 16px;display:grid;gap:9px;align-content:start;flex:1}.see{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding:9px 0;border-top:1px solid var(--line)}.see:first-child{border-top:0}.see .go{font-weight:600;white-space:nowrap;align-self:center}.see .go.no{font-weight:400;color:var(--soft)}
+.glance{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.glance button{text-align:left;padding:10px 12px;display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0}
+.flag rect{fill:var(--card);stroke:var(--none)}.flag text{fill:var(--ink);font-size:12px}.flag.fresh rect{fill:var(--ink);stroke:var(--ink)}.flag.fresh text{fill:var(--card);font-weight:600}.guide{stroke:var(--none);stroke-dasharray:2 3}.spot{fill:var(--card);stroke:var(--ink);stroke-width:2}.guess rect{fill:var(--card);stroke:var(--ink);stroke-width:1.5}svg .guess text{fill:var(--ink)}svg .guess .b{font-size:14px;font-weight:700}
+#chartHead{margin:12px 0 4px;align-items:center;flex-wrap:nowrap}#chartHead .tools{flex:none}@media (max-width:760px){#chartHead{flex-wrap:wrap}}.ok{color:var(--go);font-weight:700}.no{color:var(--soft)}@media (prefers-color-scheme:dark){.ok{color:var(--goline)}}
+.pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:#0aac23;margin-right:6px;animation:pulse 1.6s infinite}@keyframes pulse{50%{opacity:.25}}
+#cards{margin-top:4px}.bot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.9fr) minmax(0,1.15fr);gap:10px 26px;padding:16px 0;border-top:1px solid var(--line)}.bot:first-child{border-top:0;padding-top:4px}.who{display:flex;flex-direction:column;gap:7px;align-items:flex-start}
+.need{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-content:start}.need>div{display:grid;grid-template-columns:22px minmax(0,1fr);gap:0 8px;font-size:14px}.need .mark{width:20px;height:20px;font-size:12px}.need .wide{grid-column:1/-1;display:block}
+.eager .top{display:flex;justify-content:space-between;gap:8px;font-size:14px}.eager input{width:100%;margin:6px 0 0;accent-color:var(--ink);cursor:pointer;height:22px}.eager .ends{display:flex;justify-content:space-between;font-size:12px;color:var(--soft);margin-bottom:5px}
+.bot details{grid-column:1/-1;font-size:14px}.bot summary{cursor:pointer;color:var(--soft);width:max-content}.bot details ul{margin:8px 0 2px;padding-left:18px;display:grid;gap:5px;max-width:860px}
+.chip{align-self:flex-start;font-size:12.5px;font-weight:600;border-radius:6px;padding:3px 9px;background:var(--grid);color:var(--ink)}.chip.has{background:var(--ink);color:var(--card)}
+.bar{height:6px;border-radius:3px;background:var(--grid);overflow:hidden}.bar i{display:block;height:100%;border-radius:3px;background:var(--none)}.bar i.full{background:var(--goline)}
+@media (max-width:1000px){.bot{grid-template-columns:minmax(0,1fr)}}@media (max-width:520px){.need{grid-template-columns:minmax(0,1fr);gap:8px}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none}}
+svg{display:block;width:100%;overflow:visible}svg text{fill:var(--soft);font-size:12px}svg .ink{fill:var(--ink)}
+.g{stroke:var(--grid)}.z{stroke:var(--none);stroke-opacity:.6}.btc{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.target{stroke:var(--soft);stroke-width:1.5;stroke-dasharray:6 4}
+.plain{fill:var(--none)}.won{fill:var(--won)}.lost{fill:var(--lost)}.open{fill:var(--card);stroke:var(--ink);stroke-width:2}.nofill{fill:var(--card);stroke:var(--none);stroke-width:1.5}
+.ring{stroke:var(--card);stroke-width:2;paint-order:stroke}.hit{fill:transparent;cursor:pointer}.sel{fill:none;stroke:var(--ink);stroke-width:1.5}
+.scroll{overflow-x:auto;max-width:100%}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{font-weight:400;color:var(--soft);font-size:13px;text-align:left;white-space:nowrap}th,td{padding:8px 14px 8px 0;border-bottom:1px solid var(--line);vertical-align:middle}tr:last-child td{border-bottom:0}
+.n{text-align:right;white-space:nowrap}.gapl{padding-left:14px}td.n:last-child,th.n:last-child{padding-right:0}
+#bots td:first-child{min-width:200px}#bots .spark{width:290px;min-width:200px;padding:4px 6px 4px 22px}
+#list tbody tr{cursor:pointer}#list tbody tr:hover,#list tr.on{background:var(--pick)}#list td{white-space:nowrap}
+button,select{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:7px;padding:5px 10px;cursor:pointer}
+button.link{border:0;background:none;padding:0;color:var(--ink);text-align:left}button[aria-pressed=true]{border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--won);outline-offset:2px}
+.keys{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--soft)}.keys svg{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-1px}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+#tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:7px;padding:7px 10px;font-size:13px;box-shadow:0 3px 14px #0002;max-width:270px;z-index:9;white-space:pre-line}
+.detail{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:24px}dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;align-content:start}dt{color:var(--soft)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+#signal{padding:0;overflow:hidden}
+.big{display:flex;gap:10px 20px;justify-content:space-between;align-items:flex-end;padding:6px 22px 16px}.big>div:first-child{flex:1;min-width:0}.big .count{white-space:nowrap}
+.big .word{font-size:clamp(32px,4.4vw,46px);line-height:1.05;font-weight:700;letter-spacing:-.01em}.big .why{font-size:16px;margin-top:6px}.big .count{text-align:right;font-variant-numeric:tabular-nums}.big .count b{display:block;font-size:32px;line-height:1.1;font-weight:600}
+#signal{border-top:6px solid var(--none)}#signal.soon{border-top-color:var(--soon)}#signal.buy{border-top-color:var(--go)}#signal.buy .big,#signal.buy .kick{background:var(--go);color:#fff}#signal.buy .big{margin-top:-1px}#signal.buy .big .soft{color:#fff}#ai{padding:0;border-top:6px solid var(--ink)}
+.checks{display:grid;border-top:1px solid var(--line);flex:1;align-content:start}.checks>div{padding:9px 22px;display:grid;grid-template-columns:26px minmax(0,1fr);gap:0 10px;border-top:1px solid var(--line)}.checks>div:first-child{border-top:0}.checks br{display:none}.checks strong{display:inline-block;min-width:52px}.checks .soft{display:block}
+.mark{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;border:2px solid var(--none);color:var(--soft)}.mark.yes{background:var(--go);border-color:var(--go);color:#fff}
+.foot{display:flex;gap:6px 16px;justify-content:space-between;align-items:center;padding:10px 22px;border-top:1px solid var(--line);margin-top:auto;min-height:54px}.foot button{white-space:nowrap}
+.ln{fill:none;stroke-linejoin:round;stroke-linecap:round;transition:opacity .15s}.dt{stroke:var(--card);stroke-width:2;transition:opacity .15s}.pill{transition:opacity .15s}svg .pt{font-size:13px;font-weight:600}svg .pt.sm{fill:var(--ink);font-size:12px;font-weight:400}.dim{opacity:.13}
+.srcs{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin:0 0 6px}.src{display:block;width:100%;text-align:left;padding:7px 9px;line-height:1.35;font-size:13px;min-width:0}.src .name{display:flex;align-items:center;gap:6px;color:var(--soft);white-space:nowrap}.src .name i{width:12px;height:4px;border-radius:2px;flex:none}.src b{font-weight:600;font-size:15px;font-variant-numeric:tabular-nums}
+@media (max-width:1000px){.srcs{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.two{grid-template-columns:minmax(0,1fr)}.glance{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+.lead{stroke:var(--none);stroke-width:1}.nowline{stroke:var(--none);stroke-opacity:.5}
+.win{fill:var(--grid)}.win.on{fill:var(--go)}svg .wtext{font-size:12px;fill:var(--ink)}svg .wtext.on{fill:#fff;font-weight:600}svg .halo{fill:var(--ink);stroke:var(--card);stroke-width:6;stroke-linejoin:round;paint-order:stroke;font-size:13px}
+.zone{fill:var(--goline);fill-opacity:.1}.zone.on{fill-opacity:.26}.edge{fill:none;stroke:var(--goline);stroke-width:1.5}.edge.off{stroke-opacity:.45}
+.warn{border-color:var(--lost)}[hidden]{display:none!important}
+@media (max-width:760px){header.bar1{margin:-18px -12px 0;padding:10px 12px}nav{width:100%;order:3}nav button{flex:1;padding:6px 4px}.kick{padding:12px 14px 0}.big{padding:4px 14px 14px}.body{padding:0 14px 14px}.checks>div,.foot{padding-left:14px;padding-right:14px}#signal,#ai{padding:0}.detail{grid-template-columns:minmax(0,1fr);gap:14px}.tiles{grid-template-columns:1fr 1fr}.tile .num{font-size:20px}main{padding:18px 12px 40px}.card{padding:14px}}
+</style>
+<main>
+<header class="bar1"><h1>BTC 15-minute bots</h1><nav role="tablist" aria-label="Sections"><button role="tab" data-go="live">Live</button><button role="tab" data-go="bots">Bots</button><button role="tab" data-go="results">Results</button><button role="tab" data-go="ailog">AI log</button></nav><p id="status" class="soft small" role="status">Loading</p></header>
+<section class="card warn" id="problem" hidden></section>
+<div class="tab" data-tab="live">
+<div class="two">
+<section class="card" id="signal"><div class="kick"><span>Your rules</span><span id="rulesSet"></span></div><div class="big" id="big"><div><p class="word">Loading</p></div></div><div class="checks" id="checks"></div><div class="foot"><p class="soft small" id="record"></p><button id="sound" aria-pressed="false">Sound is off</button></div><p id="speak" role="status" class="sr"></p></section>
+<section class="card" id="ai"><div class="kick"><span>AI suggestion</span><span id="aiBy"></span></div><div class="big" id="aiBig"><div><p class="word">Loading</p></div></div><div class="body" id="aiBody"></div><div class="foot"><p class="soft small" id="aiRecord"></p><button data-go="ailog">See its log</button></div></section>
+</div>
+<section class="card"><div class="head"><h2 id="nowTitle">Live market</h2><p class="soft small" id="nowFixed"></p></div><div class="tiles" id="tiles"></div><p class="small soft" id="srcHead" style="margin-bottom:8px"></p><div class="srcs" id="srcs"></div><div class="head" id="chartHead"><p class="keys" id="nowKeys"></p><div class="tools"><button id="zoomAll" aria-pressed="true">Whole market</button><button id="zoomIn" aria-pressed="false">Zoom in on now</button></div></div><div id="nowChart"></div></section>
+<section class="card"><div class="head"><h2>The bots right now</h2><button data-go="bots">Change how eager they are</button></div><div class="glance" id="glance"></div></section>
+<div class="two">
+<section class="card"><div class="head"><h2>What the AI is looking at</h2><p class="soft small">Which way each one points</p></div><div id="sees"></div></section>
+<section class="card"><div class="head"><h2>The AI through this market</h2><p class="soft small" id="leanKeys"></p></div><div id="lean"></div><h2 style="margin:18px 0 4px">Indicators that showed up</h2><div id="signs"></div></section>
+</div>
+</div>
+<div class="tab" data-tab="bots" hidden>
+<section class="card"><div class="head"><div><h2>What each bot is looking for</h2><p class="soft small" id="botsNow"></p></div><div class="tools" role="group" aria-label="All bots at once"><button id="allLess">All more careful</button><button id="allNormal">All to Normal</button><button id="allMore">All more eager</button></div></div><div id="cards"></div><p class="soft small" style="border-top:1px solid var(--line);padding-top:12px">A slider takes effect within seconds and changes nothing else. Your daily loss and trade limits still apply. Past results are after fees, on about 17,000 markets since June. The Normal settings were picked using those same markets, so expect less from them in real life.</p></section>
+</div>
+<div class="tab" data-tab="results" hidden>
+<section class="card"><div class="head"><h2>Results so far</h2><p class="soft small">About $10 a bet</p></div><div class="scroll"><table id="bots"></table></div><p class="soft small" id="luck" style="margin-top:10px"></p></section>
+<section class="card"><div class="head"><h2>Every bet</h2><div class="tools"><select id="range" aria-label="How far back"><option value="1">Last 24 hours</option><option value="3">Last 3 days</option><option value="7">Last 7 days</option><option value="0">Everything</option></select></div></div><p class="keys" id="betKeys"></p><div id="strip"></div></section>
+<section class="card" id="detail" aria-live="polite"></section>
+<section class="card"><div class="head"><h2 id="listTitle">All bets</h2><div class="tools" id="filter"></div></div><div class="scroll"><table id="list"></table></div><p style="margin-top:12px"><button id="more" hidden>Show more</button></p></section>
+</div>
+<div class="tab" data-tab="ailog" hidden>
+<section class="card"><div class="head"><h2>How the AI is doing</h2><p class="soft small" id="aiUse"></p></div><div class="tiles" id="aiTiles"></div><p id="aiPlain"></p></section>
+<section class="card"><div class="head"><h2>Every suggestion</h2><p class="soft small">Written down before the result was known. ✓ means it was right</p></div><div class="scroll"><table id="aiList"></table></div></section>
+<section class="card"><div class="head"><h2>Do the indicators help?</h2><p class="soft small">Only if they're right more often than Kalshi's price already says</p></div><div class="scroll"><table id="aiSigns"></table></div></section>
+</div>
+<p class="soft small" id="link"></p></main><div id="tip" hidden></div>
+<script>
+const $ = id => document.getElementById(id), NS = 'http://www.w3.org/2000/svg';
+let AIS = null, tab = '', S = null, only = '', pick = null, picked = null, rows = 25, markets = {}, drawn = {}, followLatest = true;
+const cash = v => (v < -.004 ? '-' : '+') + '$' + Math.abs(v).toFixed(2), usd = (v, d = 0) => '$' + v.toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}), cents = p => (100 * p).toFixed(1).replace('.0', '') + '¢', steady = p => (100 * p).toFixed(1) + '¢';      // steady: always one decimal, so a live number keeps its width
+const time = t => new Date(t * 1000).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'}), day = t => new Date(t * 1000).toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+const gap = v => usd(Math.abs(v)) + (v < 0 ? ' below' : ' above'), side = b => b.side === 'up' ? 'Up' : 'Down', id = b => b.bot + b.ticker, nameOf = k => S.bots.find(b => b.key === k).name;
+const words = {won: 'Won', lost: 'Lost', open: 'Open', waiting: 'Waiting to fill', 'not filled': 'Not filled'}, cls = b => ({won: 'won ring', lost: 'lost ring', open: 'open'})[b.result] || 'nofill';
+function el(tag, props = {}, ...kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) k in e ? e[k] = v : e.setAttribute(k, v); e.append(...kids.filter(k => k != null)); return e }
+function sv(parent, tag, props = {}, text) { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) e.setAttribute(k, v); if (text != null) e.textContent = text; parent.append(e); return e }
+const tri = (x, y, up, r = 6) => up ? `M${x},${y - r}L${x + r},${y + r * .8}H${x - r}Z` : `M${x},${y + r}L${x + r},${y - r * .8}H${x - r}Z`;
+function tip(node, text) { const show = e => { const t = $('tip'); t.textContent = typeof text === 'function' ? text(e) : text; if (!t.textContent) return t.hidden = true; t.hidden = false; const w = t.offsetWidth, h = t.offsetHeight; t.style.left = Math.max(6, Math.min(innerWidth - w - 6, e.clientX + 14)) + 'px'; t.style.top = (e.clientY + h + 24 > innerHeight ? e.clientY - h - 12 : e.clientY + 16) + 'px' }; node.addEventListener('pointermove', show); node.addEventListener('pointerleave', () => $('tip').hidden = true) }
+function ticks(lo, hi, n) { const raw = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(raw)), s = [1, 2, 2.5, 5, 10].map(k => k * p).find(k => k >= raw), out = []; for (let v = Math.ceil(lo / s) * s; v <= hi + 1e-9; v += s) out.push(+v.toFixed(6)); return out }
+function key(shape, up, text) { const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 12 12'); s.setAttribute('aria-hidden', 'true'); sv(s, 'path', {d: tri(6, 6, up, 4.6), class: shape}); return el('span', {}, s, text) }
+const about = b => `${nameOf(b.bot)}: ${side(b)} at ${cents(b.price)}\n${day(b.at)}, ${time(b.at)}, ${b.left.toFixed(0)} min left\nBTC ${gap(b.gap)} the target\n${words[b.result]}${b.result === 'won' || b.result === 'lost' ? ' ' + cash(b.pnl) : ''}`;
+
+function path(box, m, bets) {      // BTC against the target through one 15-minute market
+  box.replaceChildren(); const W = Math.max(280, box.clientWidth), H = 260, L = 62, R = 14, T = 14, B = 26, s = sv(box, 'svg', {viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': `BTC price against the target of ${usd(m.target, 2)}`});
+  const a = m.close - 900, P = m.path,
+    vals = P.map(p => p[1]).concat(m.target, m.final ?? []), pad = Math.max(12, (Math.max(...vals) - Math.min(...vals)) * .16), lo = Math.min(...vals) - pad, hi = Math.max(...vals) + pad;
+  const x = t => L + (Math.max(a, Math.min(m.close, t)) - a) / 900 * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B), at = t => { let i = P.findIndex(p => p[0] >= t); if (i < 0) return P.at(-1)?.[1] ?? m.target; if (!i) return P[0][1]; const [p, q] = [P[i - 1], P[i]]; return p[1] + (q[1] - p[1]) * (t - p[0]) / (q[0] - p[0] || 1) };
+  for (const v of ticks(lo, hi, 4)) { sv(s, 'line', {x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'g'}); sv(s, 'text', {x: L - 8, y: y(v) + 4, 'text-anchor': 'end'}, usd(v)) }
+  for (const k of [15, 10, 5, 0]) sv(s, 'text', {x: x(m.close - k * 60), y: H - 6, 'text-anchor': k === 15 ? 'start' : k ? 'middle' : 'end'}, k === 15 ? time(a) : k ? k + ' min left' : time(m.close));
+  sv(s, 'line', {x1: L, x2: W - R, y1: y(m.target), y2: y(m.target), class: 'target'}); const above = P.length && P[0][1] > m.target; sv(s, 'text', {x: W - R, y: y(m.target) + (above ? 16 : -7), 'text-anchor': 'end'}, 'Target ' + usd(m.target, 2));
+  if (P.length) sv(s, 'path', {d: 'M' + P.map(p => x(p[0]).toFixed(1) + ',' + y(p[1]).toFixed(1)).join('L'), class: 'btc'});
+  const over = sv(s, 'rect', {x: L, y: T, width: W - L - R, height: H - T - B, fill: 'transparent'}); tip(over, e => { const r = s.getBoundingClientRect(), t = a + ((e.clientX - r.left) * W / r.width - L) / (W - L - R) * 900; if (!P.length || t > P.at(-1)[0] + 40) return ''; const v = at(t); return `${time(t)}\nBTC ${usd(v, 2)}\n${gap(v - m.target)} the target` });
+  const spots = {}; for (const b of bets) (spots[Math.round(x(b.at) / 9) + b.side] ??= []).push(b);
+  for (const g of Object.values(spots)) { const b = g[0], X = x(b.at), Y = y(at(b.at)) + (b.side === 'up' ? 13 : -13), n = sv(s, 'path', {d: tri(X, Y, b.side === 'up', 7), class: cls(b)}); tip(n, g.map(about).join('\n\n')); if (g.length > 1) sv(s, 'text', {x: X + 11, y: Y + 4}, '×' + g.length) }
+}
+
+// Time. The Mac running the bots decides what time it is, so a phone whose clock is a few seconds off still counts down right.
+let off = 0; const offs = [], now = () => Date.now() / 1000 + off, still = matchMedia('(prefers-reduced-motion:reduce)');
+function setClock(at) { offs.push(at - Date.now() / 1000); if (offs.length > 30) offs.shift(); off = Math.max(...offs) }      // the largest is the answer that spent the least time on the way
+
+// Numbers that change: each digit rolls the short way round, and a new value picks up wherever the digit is right now.
+const was = {}, ROLL = '0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0', rolling = new Set();
+const place = c => c.strip.style.transform = `translateY(${-(((c.pos % 10) + 10) % 10) / 11 * 100}%)`;
+function digit(d) { const strip = el('b', {}, ROLL), c = {d, pos: d, to: d, speed: 0, strip, e: el('span', {className: 'dg'}, el('i', {}, '0'), strip)}; place(c); return c }
+function rollTo(c, d) { let way = (d - c.d + 10) % 10; if (way > 5) way -= 10; c.d = d; c.to += way; if (still.matches || document.hidden) { c.pos = c.to; c.speed = 0; place(c) } else rolling.add(c) }
+function num(k, v, text, arrows) {
+  const o = was[k] ??= {v, d: 0, cells: [], show: el('span', {'aria-hidden': 'true'}), said: el('span', {className: 'sr'}), dir: el('span', {className: 'dir', 'aria-hidden': 'true'})}; if (!o.e) { o.e = el('span', {className: 'live'}, o.show, o.said); o.e.keep = true }
+  if (v != null && o.v != null && v !== o.v) o.d = Math.sign(v - o.v); if (v != null) o.v = v;
+  if (o.text !== text) {
+    const old = o.cells, T = [...text]; o.text = o.said.textContent = text;
+    o.cells = T.map((c, i) => { const p = old[old.length - T.length + i]; if (!/\d/.test(c)) return p?.c === c ? p : {c, e: el('span', {}, c)}; if (p?.d == null) return digit(+c); if (p.d !== +c) rollTo(p, +c); return p });
+    if (o.cells.length !== old.length || o.cells.some((c, i) => c !== old[i])) o.show.replaceChildren(...o.cells.map(c => c.e));
+  }
+  if (arrows && o.d) { const t = o.d > 0 ? '▲' : '▼'; if (o.dir.textContent !== t) o.dir.textContent = t; if (!o.dir.isConnected) o.e.append(o.dir) } const slot = el('span', {className: 'slot'}); slot.num = o.e; return slot
+}
+// A countdown to a moment. It changes exactly on the second, whatever the page is busy with.
+const clock = n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'), wait = n => n >= 60 ? clock(n) : n + ' sec', secs = at => Math.max(0, Math.ceil(at - now()));
+function until(at, say = wait) { const n = secs(at), e = el('span', {className: 'cd'}, say(n)); Object.assign(e, {at, say, n}); return e }
+const main = {at: null, n: -1}, downs = document.getElementsByClassName('cd'); let before = 0;
+(function frame(t) {
+  const gone = (t - before) / 1000 || 0, slow = gone > .25, dt = Math.min(.05, gone), w = 10, fall = Math.exp(-w * dt); before = t;      // slow: the window is covered, so skip the rolling
+  for (const c of downs) { const n = secs(c.at); if (n !== c.n) c.firstChild.data = c.say(c.n = n) }
+  if (main.at != null) { const n = secs(main.at); if (n !== main.n) num('count', main.n = n, clock(n)) }
+  for (const c of rolling) { const x = c.pos - c.to, y = (c.speed + w * x) * dt; c.pos = c.to + (x + y) * fall; c.speed = (c.speed - w * y) * fall; if (slow || Math.abs(c.pos - c.to) < .004 && Math.abs(c.speed) < .05) { c.pos = c.to = c.d; c.speed = 0; rolling.delete(c) } place(c) }
+  requestAnimationFrame(frame);
+})(0);
+// Changes only what's different, so rolling digits are never taken off the page halfway.
+const settle = n => { if (n.nodeType === 1) for (const x of n.querySelectorAll('.slot')) x.replaceWith(x.num); return n };
+function put(box, ...kids) {
+  kids = kids.filter(k => k != null && k !== '').map(k => k.nodeType ? k : document.createTextNode(k));
+  kids.forEach((k, i) => {
+    const o = box.childNodes[i], use = k.num || k; if (o === use) return; if (!o) return box.append(settle(use)); if (k.num || o.keep || o.nodeType !== k.nodeType || o.nodeName !== k.nodeName || (o.at == null) !== (k.at == null)) return o.replaceWith(settle(use));
+    if (k.nodeType === 3) { if (o.data !== k.data) o.data = k.data; return }
+    for (const a of [...o.attributes]) if (!k.hasAttribute(a.name)) o.removeAttribute(a.name); for (const a of k.attributes) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
+    if (k.at != null) { if (o.n !== k.n || o.say !== k.say) o.firstChild.data = k.say(k.n); Object.assign(o, {at: k.at, say: k.say, n: k.n}) } else put(o, ...k.childNodes);
+  });
+  while (box.childNodes.length > kids.length) box.lastChild.remove();
+}
+
+// The live chart. The still parts are redrawn only when they change. The lines, dots and prices glide to each new price.
+const LC = {}, NAMES = {ka: 'Kalshi', avg: 'Average', rh: 'Robinhood', coinbase: 'Coinbase', kraken: 'Kraken', bitstamp: 'Bitstamp', gemini: 'Gemini', cryptocom: 'Crypto.com', bullish: 'Bullish', lmax: 'LMAX'}, HUE = {ka: '--ink', avg: '--avg', rh: '--rh', coinbase: '--cb', kraken: '--kr', bitstamp: '--bs', gemini: '--ge', cryptocom: '--cr', bullish: '--bu', lmax: '--lm'}, ORDER = ['lmax', 'bullish', 'cryptocom', 'gemini', 'bitstamp', 'kraken', 'coinbase', 'rh', 'ka', 'avg'], big = k => k === 'ka' || k === 'avg';
+let zoom = false, focus = '', pinned = '';
+const linesOf = m => ({ka: m.kalshi, avg: m.average, rh: m.path, coinbase: m.coinbase, ...m.sources});
+const lineAt = (P, t) => { if (!P.length) return null; let i = P.length - 1; while (i > 0 && P[i][0] > t) i--; const p = P[i], q = P[i + 1]; return !q || t <= p[0] ? p[1] : p[1] + (q[1] - p[1]) * (t - p[0]) / (q[0] - p[0] || 1) };
+function liveChart(box, m, bets) {
+  const W = Math.max(280, box.clientWidth), wide = W > 640, LANE = wide ? 78 : 30, H = (wide ? 440 : 320) + LANE, L = 62, R = wide ? 190 : 88, T = 14 + LANE, B = 52, D = linesOf(m), newest = Math.max(m.close - 900, ...Object.values(D).map(P => P.at(-1)?.[0] || 0)), a = zoom ? Math.min(m.close - 150, Math.max(m.close - 900, Math.floor((newest - 90) / 30) * 30)) : m.close - 900, z = zoom ? a + 150 : m.close, q = S.signals.main, rules = q?.rules || [], zero = m.target + (q?.offset || 0), step = zoom ? 5 : 20;
+  const need = (r, t) => Math.max(r.dollars, r.moves * m.move * Math.sqrt(Math.max(0, m.close - t) / 60)), next = m.move ? rules.find(r => r.closes >= S.now) : null, edgeGap = next ? need(next, next.opens) * 1.18 : 0;
+  const vals = zoom ? Object.values(D).flatMap(P => P.filter(p => p[0] >= a - 5).map(p => p[1])) : Object.values(D).flat().map(p => p[1]).concat(m.target), most = Math.max(...vals.map(v => Math.abs(v - m.target))), far = !zoom && edgeGap <= Math.max(140, most * 1.35) ? edgeGap : 0, pad = Math.max(zoom ? 4 : 10, (Math.max(...vals) - Math.min(...vals)) * .16), lo = Math.floor(Math.min(Math.min(...vals) - pad, zoom ? 1e9 : zero - far) / step) * step, hi = Math.ceil(Math.max(Math.max(...vals) + pad, zoom ? 0 : zero + far) / step) * step, inside = v => v >= lo && v <= hi;
+  const x = t => L + (Math.max(a, Math.min(z, t)) - a) / (z - a) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B), sign = JSON.stringify([m.ticker, W, lo, hi, a, z, Math.round(m.move * 10), next?.name, rules.map(r => [r.opens, r.closes, S.now >= r.opens && S.now <= r.closes, S.now > r.closes]), bets.map(b => [id(b), b.result]), m.events.map(e => [e.at, e.kind, S.now - e.at < 45])]);
+  if (LC.ticker !== m.ticker || LC.W !== W || LC.box !== box || !LC.svg?.isConnected) {
+    cancelAnimationFrame(LC.raf); box.replaceChildren(); const s = sv(box, 'svg', {viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': `BTC on Kalshi, the average of its seven exchanges, each exchange and Robinhood, against the target of ${usd(m.target, 2)}`});
+    Object.assign(LC, {ticker: m.ticker, W, box, svg: s, sign: '', back: sv(s, 'g'), over: sv(s, 'g'), signs: sv(s, 'g'), guess: sv(s, 'g', {class: 'guess'}), head: null}); LC.nowline = sv(LC.over, 'line', {class: 'nowline', y1: T, y2: H - B});
+    LC.k = {}; for (const k of ORDER) { const st = `stroke:var(${HUE[k]});stroke-width:${k === 'avg' ? wide ? 4.5 : 3.25 : big(k) ? 2.75 : 1.4}${big(k) ? '' : ';stroke-opacity:.7'}`; LC.k[k] = {line: sv(LC.over, 'path', {class: 'ln', style: st}), tail: sv(LC.over, 'path', {class: 'ln', style: st})} } LC.marks = sv(s, 'g'); const top = sv(s, 'g');
+    for (const k of ORDER) { const o = LC.k[k]; o.lead = sv(top, 'line', {class: 'lead'}); o.dot = sv(top, 'circle', {r: big(k) ? 6 : 3.5, class: 'dt', style: `fill:var(${HUE[k]});stroke-width:${big(k) ? 2 : 1}`}); const g = o.pill = sv(top, 'g', {class: 'pill'}); if (big(k)) sv(g, 'rect', {x: 0, y: -13, width: R - 22, height: 26, rx: 6, style: `fill:var(${HUE[k]})`}); else sv(g, 'rect', {x: 2, y: -2, width: 12, height: 4, rx: 2, style: `fill:var(${HUE[k]})`}); o.text = sv(g, 'text', {x: big(k) ? 8 : 20, y: 4.5, class: 'pt' + (big(k) ? '' : ' sm'), ...(big(k) ? {style: `fill:${k === 'ka' ? 'var(--card)' : '#111'}`} : {})}) }
+    LC.hover = sv(s, 'rect', {x: L, y: T, width: W - L - R, height: H - T - B, fill: 'transparent'}); s.append(LC.marks);
+    tip(LC.hover, e => { const c = s.getBoundingClientRect(), M = LC.m, t = LC.a + ((e.clientX - c.left) * W / c.width - L) / (W - L - R) * (LC.z - LC.a); if (t > LC.last + 5) return ''; const E = linesOf(M), rows = ORDER.filter(k => E[k].length && t >= E[k][0][0] - 3).map(k => [k, lineAt(E[k], t)]).sort((p, q) => q[1] - p[1]); return [new Date(t * 1000).toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', second: '2-digit'}), ...rows.map(([k, v]) => `${NAMES[k]} ${usd(v, 2)}, ${gap(v - M.target)}`)].join('\n') });
+  }
+  LC.m = m; LC.last = newest; LC.a = a; LC.z = z;
+  if (LC.sign !== sign) {      // target, buy zones, buying windows, bets
+    LC.sign = sign; const g = LC.back; g.replaceChildren(); LC.marks.replaceChildren(); flags(m, LC.signs, {x, y, a, z, W, R, T, wide, LANE});
+    for (const r of rules) { const on = S.now >= r.opens && S.now <= r.closes, gone = S.now > r.closes, X0 = x(r.opens), X1 = x(r.closes), name = r.name === 'main' ? 'Main window' : 'Late window'; if (X1 - X0 < 3) continue; sv(g, 'rect', {x: X0, y: H - 20, width: X1 - X0, height: 20, rx: 5, class: 'win' + (on ? ' on' : '')}); sv(g, 'text', {x: (X0 + X1) / 2, y: H - 6, 'text-anchor': 'middle', class: 'wtext' + (on ? ' on' : '')}, X1 - X0 > 82 ? name : name.split(' ')[0]);
+      if (gone || !m.move || zoom) continue; for (const d of [1, -1]) { const pts = Array.from({length: 13}, (_, i) => r.opens + (r.closes - r.opens) * i / 12).map(t => [x(t), Math.max(T, Math.min(H - B, y(zero + d * need(r, t))))]), edge = d > 0 ? T : H - B; if (pts.every(p => p[1] === edge)) { if (r === next) sv(g, 'text', {x: X0 - 6, y: d > 0 ? T + 12 : H - B - 7, 'text-anchor': 'end', class: 'halo'}, (wide ? (d > 0 ? '▲ Buy Up is above ' : '▼ Buy Down is below ') : d > 0 ? '▲ Up ' : '▼ Down ') + usd(zero + d * need(r, Math.max(S.now, r.opens)))); continue }
+        const l = pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L'); sv(g, 'path', {d: `M${l}L${X1},${edge}L${X0},${edge}Z`, class: 'zone' + (on ? ' on' : '')}); sv(g, 'path', {d: 'M' + l, class: 'edge' + (on ? '' : ' off')}); if (Math.abs(pts[6][1] - edge) > 18) sv(g, 'text', {x: (X0 + X1) / 2, y: d > 0 ? T + 15 : H - B - 7, 'text-anchor': 'middle', class: 'ink'}, d > 0 ? 'Buy Up' : 'Buy Down') } }
+    for (const v of ticks(lo, hi, 5)) { sv(g, 'line', {x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'g'}); if (!inside(m.target) || Math.abs(y(v) - y(m.target)) > 14) sv(g, 'text', {x: L - 8, y: y(v) + 4, 'text-anchor': 'end'}, usd(v)) }
+    if (zoom) for (let t = a; t <= z; t += 30) sv(g, 'text', {x: x(t), y: H - B + 18, 'text-anchor': t === a ? 'start' : 'middle'}, `${clock(m.close - t)}${wide ? ' left' : ''}`); else for (const k of [15, 10, 5, 0]) sv(g, 'text', {x: x(m.close - k * 60), y: H - B + 18, 'text-anchor': k === 15 ? 'start' : 'middle'}, k === 15 && wide ? time(a) : k ? (wide ? k + ' min left' : k + ' min') : time(m.close));
+    if (inside(m.target)) { sv(g, 'line', {x1: L, x2: W - R, y1: y(m.target), y2: y(m.target), class: 'target'}); sv(g, 'text', {x: L - 8, y: y(m.target) + 4, 'text-anchor': 'end', class: 'ink'}, 'Target') } else sv(g, 'text', {x: L + 6, y: m.target > hi ? T + 12 : H - B - 7, class: 'halo'}, `${m.target > hi ? '▲' : '▼'} Target ${usd(m.target, 2)} is off this view`);
+    const spots = {}; for (const b of bets) if (b.result !== 'not filled' && b.at >= a) (spots[Math.round(x(b.at) / 40) + b.side] ??= []).push(b);
+    for (const set of Object.values(spots)) { const b = set[0], up = b.side === 'up', P = b.bot === 'coinbase' || b.bot === 'chance' || b.bot === 'solo' ? m.coinbase : m.path, X = x(b.at), Y = y(lineAt(P, b.at) ?? m.target) + (up ? 15 : -15), n = sv(LC.marks, 'path', {d: tri(X, Y, up, 8), class: 'open'}); tip(n, set.map(about).join('\n\n')); const short = {main: 'Main', chance: 'Chance', coinbase: 'Coinbase', late98: 'Late 98¢', limit: 'Limit', dip: 'Dip', solo: 'Solo'}, words = `${Side(b.side)}: ` + set.map(z => `${short[z.bot]} ${cents(z.price)}`).join(', '), len = words.length * 6.6; sv(LC.marks, 'text', {x: wide ? Math.max(L + 4, X - len + 10) : X + 12, y: Y + (up ? 24 : -14), class: 'halo'}, wide ? words : set.length > 1 ? '×' + set.length : '') }
+  }
+  guess(m, LC.guess, {W, R, T, H, B, y, X: x(newest), ok: wide && !zoom && inside(m.target)});
+  // glide from where the dots are to the newest prices
+  if (LC.head == null || LC.glide?.to !== LC.last) { const t = performance.now(); if (LC.head != null && LC.glide) LC.pace = Math.max(700, Math.min(2600, .7 * (LC.pace || 1500) + .3 * (t - LC.glide.t0))); LC.head ??= LC.last - 2; LC.glide = {from: LC.head, to: LC.last, t0: t, ms: LC.pace || 1500} }      // one glide lasts about as long as the wait for the next price, so the dots don't stop and start
+  const from = LC.head, go = LC.glide, ms = still.matches ? 0 : go.ms, cap = (k, v) => wide ? `${NAMES[k]} ${usd(v, 2)}` : usd(v), xy = p => x(p[0]).toFixed(1) + ',' + y(p[1]).toFixed(1), seen = P => { const i = P.findIndex(p => p[0] >= a); return i < 0 ? P.slice(-1) : P.slice(Math.max(0, zoom ? i : 0)) }, show = k => big(k) || wide && S.now - (D[k].at(-1)?.[0] || 0) < 40, draw = P => P.map((p, i) => (i && p[0] - P[i - 1][0] < 100 ? 'L' : 'M') + xy(p)).join('');
+  for (const k of ORDER) { const o = LC.k[k], P = seen(D[k]); o.done = P.filter(p => p[0] <= from); o.rest = P.filter(p => p[0] > from); o.line.setAttribute('d', draw(o.done)); o.dot.style.display = P.length ? '' : 'none'; for (const n of [o.pill, o.lead]) n.style.display = P.length && show(k) ? '' : 'none' } light();
+  cancelAnimationFrame(LC.raf); (function frame() {
+    const f = ms ? Math.min(1, (performance.now() - go.t0) / ms) : 1, t = LC.head = go.from + (LC.last - go.from) * f, X = x(t), Y = {}; for (const k in D) if (D[k].length) Y[k] = y(lineAt(D[k], Math.min(t, D[k].at(-1)[0])));
+    for (const k in Y) { const o = LC.k[k], txt = cap(k, lineAt(D[k], Math.min(t, D[k].at(-1)[0]))); if (o.txt !== txt) o.text.textContent = o.txt = txt; const start = o.done.at(-1), bits = [...(start ? [start] : []), ...o.rest.filter(p => p[0] <= t)]; if (bits.length && t - bits.at(-1)[0] < 100) o.tail.setAttribute('d', draw(bits) + `L${X.toFixed(1)},${Y[k].toFixed(1)}`); else o.tail.setAttribute('d', ''); o.dot.setAttribute('cx', X); o.dot.setAttribute('cy', Y[k]) }
+    // keep the price labels in the order of their dots without letting them overlap
+    const P = {}, tall = k => big(k) ? 28 : 19, box = [], fit = ks => { let off = 0, sum = 0; for (const k of ks) { sum += Y[k] - off - tall(k) / 2; off += tall(k) } return {ks, top: sum / ks.length, size: off} };
+    for (const k of Object.keys(Y).filter(show).sort((p, q) => Y[p] - Y[q])) { box.push(fit([k])); while (box.length > 1 && box.at(-2).top + box.at(-2).size > box.at(-1).top) box.push(fit([...box.splice(-2)].flatMap(g => g.ks))) }
+    for (const g of box) { let v = g.top; for (const k of g.ks) { P[k] = v + tall(k) / 2; v += tall(k) } } const over = Math.max(0, ...Object.values(P).map(v => T + 13 - v)), under = Math.max(0, ...Object.values(P).map(v => v - (H - B - 13)));
+    for (const k in P) { const o = LC.k[k], Z = P[k] + over - under; o.pill.setAttribute('transform', `translate(${X + 18},${Z})`); for (const [n, v] of Object.entries({x1: X + 6, y1: Y[k], x2: X + 18, y2: Z})) o.lead.setAttribute(n, v) } LC.nowline.setAttribute('x1', X); LC.nowline.setAttribute('x2', X); if (f < 1) LC.raf = requestAnimationFrame(frame);
+  })();
+}
+
+// Indicators: a flag above the chart the moment one shows up, tied to its spot on the average line. New ones are filled in for 45 seconds.
+function flags(m, g, c) {
+  g.replaceChildren(); const E = m.events.filter(e => e.at >= c.a && e.at <= c.z), ends = [0, 0, 0], n = c.wide ? 3 : 1;
+  if (!E.length) return sv(g, 'text', {x: 62, y: c.LANE - 8}, c.wide ? 'Indicators appear here when they show up' : 'Indicators appear here');
+  for (const e of E) {
+    const X = c.x(e.at), Y = c.y(lineAt(m.average, e.at) ?? e.price), text = `${arrow(e.side)} ${e.name}`, full = 18 + text.length * 6.5; let row = ends.slice(0, n).findIndex(v => v <= X - 6), w = c.wide ? full : 22; if (row < 0) { row = ends.indexOf(Math.min(...ends.slice(0, n))); w = 22 } if (X + w > c.W) w = 22;
+    const x0 = Math.max(row < 0 ? 0 : ends[row] + 2, X - 9), y0 = 2 + row * 25, f = sv(g, 'g', {class: 'flag' + (S.now - e.at < 45 ? ' fresh' : '')}); ends[row] = x0 + w + 4; sv(f, 'line', {x1: X, x2: X, y1: y0 + 21, y2: Y, class: 'guide'}); sv(f, 'circle', {cx: X, cy: Y, r: 4.5, class: 'spot'}); sv(f, 'rect', {x: x0, y: y0, width: w, height: 21, rx: 5}); sv(f, 'text', {x: x0 + (w === 22 ? 5.5 : 9), y: y0 + 15}, w === 22 ? arrow(e.side) : text);
+    tip(f, () => `${e.name} at ${time(e.at)}\n${signWhat(e.kind)}`) }
+}
+const signOf = k => AIS?.indicators.find(i => i.kind === k), signWhat = k => { const i = signOf(k); return !i ? '' : `${i.what}.\n${signPast(i)}` };
+const signPast = i => i.past ? `Past markets ended that way ${(100 * i.past.right).toFixed(0)}% of the time. Kalshi's price already said ${(100 * i.past.kalshi).toFixed(0)}%.` : 'New, so it has no track record yet.';
+function guess(m, g, c) {      // where the AI thinks it ends, next to the closing time
+  g.replaceChildren(); const q = m.ai; if (!c.ok || !q || q.problem || c.X > c.W - c.R - 176) return; const up = q.side === 'up', x = c.W - c.R + 8, y = Math.max(c.T, Math.min(c.H - c.B - 44, c.y(m.target) + (!q.call ? -22 : up ? -56 : 12))); sv(g, 'rect', {x, y, width: 128, height: 44, rx: 7}); sv(g, 'text', {x: x + 10, y: y + 18, class: 'b'}, q.call ? `${arrow(q.side)} AI says ${Side(q.side)}` : 'AI: too close'); sv(g, 'text', {x: x + 10, y: y + 35}, `${sure99(q.sure)}% sure`);
+}
+function light() { const f = focus || pinned; if (LC.k) for (const k of ORDER) for (const n of [LC.k[k].line, LC.k[k].tail, LC.k[k].dot, LC.k[k].pill, LC.k[k].lead]) n.classList.toggle('dim', !!f && f !== k) }
+$('zoomAll').onclick = $('zoomIn').onclick = e => { zoom = e.target.id === 'zoomIn'; $('zoomIn').setAttribute('aria-pressed', zoom); $('zoomAll').setAttribute('aria-pressed', !zoom); LC.sign = ''; LC.head = null; if (S) drawNow() };
+const SB = {};      // the boxes stay in place, so a click never lands on one that was just replaced
+function drawSources(m) {
+  const box = $('srcs'), E = linesOf(m); for (const [k, name] of [...S.exchanges, ['rh', 'Robinhood']]) { if (!SB[k]) { const body = el('span'), b = el('button', {className: 'src', 'aria-pressed': 'false'}, el('span', {className: 'name'}, el('i', {style: `background:var(${HUE[k]})`}), name), body); SB[k] = {b, body}; b.onpointerenter = () => { focus = k; light() }; b.onpointerleave = () => { focus = ''; light() }; b.onclick = () => { pinned = pinned === k ? '' : k; for (const q in SB) SB[q].b.setAttribute('aria-pressed', pinned === q); light() }; box.append(b) }
+    const p = E[k].at(-1), old = !p || S.now - p[0] > 25; put(SB[k].body, el('b', {}, p ? num(k + m.ticker, p[1], usd(p[1], 2)) : '—'), el('br'), el('span', {className: 'soft'}, old ? 'Not answering' : gap(p[1] - m.target))) }
+  $('srcHead').textContent = "The first 7 make up Kalshi's price. Robinhood isn't one of them, but your rules go by it. Click a box to pick out its line.";
+}
+function drawNow() {
+  const m = S.market, box = $('nowChart'), t = $('tiles');
+  if (!m || !m.path.length && !m.coinbase.length && !m.kalshi.length) { $('nowTitle').textContent = 'Live market'; $('nowFixed').textContent = ''; $('nowKeys').replaceChildren(); t.replaceChildren(); LC.ticker = ''; $('srcHead').textContent = ''; $('srcs').replaceChildren(); for (const k in SB) delete SB[k]; box.replaceChildren(el('p', {className: 'soft'}, S.problem ? "Can't reach the live prices right now. Trying again." : 'Waiting for the next market to open.')); return }
+  const B = S.bets.filter(b => b.ticker === m.ticker), r = m.average.at(-1)?.[1], l = m.kalshi.at(-1)?.[1], away = v => v == null ? 'No price yet' : `${gap(v - m.target)} the target`;
+  $('nowTitle').replaceChildren(el('span', {className: 'pulse', 'aria-hidden': 'true'}), 'Live market'); $('nowFixed').textContent = `Target ${usd(m.target, 2)}, closes at ${time(m.close)}. These don't change.`;
+  const n7 = S.exchanges.filter(([k]) => { const p = linesOf(m)[k].at(-1); return p && S.now - p[0] <= 25 }).length, tile = (color, name, n, more) => el('div', {className: 'tile'}, el('div', {className: 'name'}, color ? el('i', {style: `background:var(${color})`}) : null, name), el('div', {className: 'num'}, n), el('div', {className: 'soft small'}, more)), pay = p => p ? `$10 pays ${usd(10 / p, 2)} if BTC ends ` : 'Nobody is selling';
+  put(t, tile('--ink', 'BTC on Kalshi', num('ka' + m.ticker, l, l == null ? '—' : usd(l, 2), true), m.kalshi_trouble || away(l)), tile('--avg', `Average of ${n7 === 7 ? 'the 7' : n7 + ' of the 7'} exchanges`, num('avg' + m.ticker, r, r == null ? '—' : usd(r, 2), true), away(r)), tile('', 'Up costs', num('up' + m.ticker, m.up, m.up ? steady(m.up) : '—', true), pay(m.up) + (m.up ? 'above' : '')), tile('', 'Down costs', num('down' + m.ticker, m.down, m.down ? steady(m.down) : '—', true), pay(m.down) + (m.down ? 'below' : '')));
+  drawSources(m); liveChart(box, m, B); const sw = (c, w) => el('span', {}, el('i', {style: `display:inline-block;width:16px;height:4px;border-radius:2px;margin-right:6px;vertical-align:3px;background:var(${c})`}), w);
+  $('nowKeys').replaceChildren(sw('--avg', 'Average of the 7 exchanges right now'), sw('--ink', "Kalshi's own line: the past minute averaged. Where it ends decides the bet"), el('span', {}, 'Thin lines: each exchange and Robinhood'), el('span', {}, 'Green: where Robinhood has to be for your rules to buy'));
+}
+
+const ROW = {};      // each bot's row stays in place, so its slider and its open notes survive the updates
+function row(b) {
+  const r = ROW[b.key] = {level: b.eager, sent: null}, tell = i => { r.label.textContent = b.choices.length < 2 ? 'Locked' : b.choices[i].name; r.does.textContent = r.now.choices[i].does; r.past.textContent = r.now.choices[i].past; r.slide.setAttribute('aria-valuetext', b.choices[i].name) }; r.tell = tell; r.now = b;
+  r.who = el('div', {className: 'who'}); r.need = el('div', {className: 'need'}); r.label = el('strong', {style: 'font-weight:600'}); r.does = el('div', {className: 'small'}); r.past = el('div', {className: 'soft small'}); r.why = el('ul'); r.more = el('details', {}, el('summary', {}, 'Why it looks for these'), r.why); r.more.ontoggle = drawCards;
+  r.slide = el('input', {type: 'range', min: 0, max: b.choices.length - 1, step: 1, value: b.eager, 'aria-label': `How eager the ${b.name} bot is`}); r.slide.oninput = () => { r.sent = +r.slide.value; r.at = Date.now(); tell(r.sent) }; r.slide.onchange = () => setEager({[b.key]: +r.slide.value});
+  r.box = el('div', {className: 'bot'}, r.who, r.need, el('div', {className: 'eager'}, el('div', {className: 'top'}, el('span', {className: 'soft'}, 'How eager'), r.label), r.slide, el('div', {className: 'ends'}, el('span', {}, 'Careful'), el('span', {}, 'Eager')), r.does, r.past), r.more); if (b.choices.length < 2) { r.slide.hidden = r.box.querySelector('.ends').hidden = true; r.box.querySelector('.ends').style.display = 'none'; r.box.querySelector('.top .soft').textContent = 'Settings'; } $('cards').append(r.box); tell(b.eager); return r;
+}
+async function setEager(want) {
+  for (const [bot, level] of Object.entries(want)) { const r = ROW[bot]; r.sent = level; r.at = Date.now(); r.slide.value = level; r.tell(level); try { const a = await fetch('/eager', {method: 'POST', headers: {'X-Bots': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({bot, level})}); if (!a.ok) throw 0 } catch { r.sent = null; r.slide.value = r.level; r.tell(r.level); r.past.textContent = "That didn't save. Try again." ; return } }
+  refresh();
+}
+const shift = by => () => S && !S.look_only && setEager(Object.fromEntries(S.bots.filter(b => b.choices.length > 1).map(b => [b.key, by ? Math.max(0, Math.min(b.choices.length - 1, b.eager + by)) : 2])));
+$('allLess').onclick = shift(-1); $('allMore').onclick = shift(1); $('allNormal').onclick = shift(0);
+function reasons(b, q) {      // why each bot wants what it wants
+  const c = b.choices[b.eager], out = [], add = (t, x) => out.push(el('li', {}, el('strong', {style: 'font-weight:600'}, t + ': '), x)), share = [150, 125, 100, 75, 50][b.eager];
+  if (b.key === 'dip') { add('Pick', `First it picks a side exactly the way the Main bot does, with ${b.windows[0][0]} to 8 minutes left.` + (share !== 100 ? ` At ${c.name} the pick needs ${share}% of its usual gap.` : '')); add('Dip', 'Then it waits for the price to move against that pick, because a cheaper contract pays a higher multiplier.'); add('Still ahead', "A lower price often means the pick is really going wrong. So BTC's live price, not Kalshi's slower line, must still be clearly on its side."); add('No dip, no bet', 'Picks that never get cheaper are usually the easy winners, and it misses those. That is the price of waiting.') }
+  else if (b.key === 'solo') { add('Where it came from', 'A machine search tried thousands of settings. In a final exam on markets nobody had used, none beat the Main bot at Normal, so this is that rule.'); add('Gap', 'BTC must be at least 1 normal move from the target, by Coinbase, one of the exchanges behind Kalshi\'s price.'); add('Price', 'Under 83.3¢, so a win pays more than 1.2x.'); add('Locked', 'It has no slider, so every bet tests the same rule. Its pass marks are on the Solo bot page in Obsidian.') }
+  else if (b.key === 'chance') { add('Time', 'It looks once a minute, just after each full minute, because that is how it learned from past markets.'); if (q?.chance != null && q.cost) add('Edge', `From BTC's distance, the time left and Kalshi's own price, it gives ${Side(q.side)} a ${(100 * q.chance).toFixed(1)}% chance. ${Side(q.side)} costs ${cents(q.cost)} plus a ${(100 * q.fee).toFixed(1)}¢ fee, which leaves ${q.edge < 0 ? '-' : '+'}${Math.abs(q.edge).toFixed(1)}¢. Under ${q.need}¢, a small mistake in its chance would eat the profit.`); add('Price', 'Cheap contracts lost the most on past markets, so it never buys them.'); add('Side', 'It only buys the side BTC is on now.') }
+  else {
+    const at = q && q.left ? Math.ceil(q.left) : 0, drift = q ? q.move * Math.sqrt(q.left) : 0, pays = q?.rules.find(r => r.name === 'main')?.mult || 1.2;
+    add('Time', (b.windows.length > 1 ? `${b.windows[0][0]} to ${b.windows[0][1]} minutes left is for bets that pay more than ${pays}x. ${b.windows[1][0]} to ${b.windows[1][1]} minutes left is for near-certain ones that pay less.` : `It only makes late, near-certain bets, with ${b.windows[0][0]} to ${b.windows[0][1]} minutes left.`) + ' No single minute was reliably better on past markets.');
+    if (q?.move && q.left) add('Gap', `BTC has been moving about ${usd(q.move)} a minute over the past hour, so with ${at} minutes left it normally drifts about ${usd(drift)}. A smaller gap is easily wiped out.` + (share !== 100 ? ` At ${c.name} it needs ${share}% of its usual gap.` : '') + (q.dollars ? ` The late rule also needs at least ${usd(q.dollars)}.` : ''));
+    add('Price', b.key === 'late98' ? 'Above 98¢ a win pays so little that one loss costs about 50 wins.' : `Early on it skips anything at ${cents(1 / pays)} or more, because a win would pay too little. Late in the market it wants the opposite: a side the market already sees as likely.`);
+    add('BTC price', b.key === 'coinbase' ? "It goes by Coinbase, one of Kalshi's 7 sources, to test whether that beats Robinhood." : 'It goes by Robinhood, which usually reads about $10 above the price Kalshi settles on.');
+    if (b.key === 'limit') add('Then', 'It offers the best buying price and waits up to a minute instead of buying at once. That saves the fee, but it may not fill.');
+  } return out;
+}
+const whyBought = b => b.first ? `It picked ${side(b)} at ${time(b.picked)}, when it cost ${cents(b.first)}. Then the price dropped to ${cents(b.price)}, so the multiplier rose from ${(1 / b.first).toFixed(2)}x to ${(1 / b.price).toFixed(2)}x, while BTC was still ${gap(b.gap)} the target.` : b.edge != null ? `It gave ${side(b)} a ${Math.round(100 * b.chance)}% chance at ${cents(b.price)}, an edge of ${(100 * b.edge).toFixed(1)}¢ after fees. It needed ${b.need ?? 2}¢.` : `BTC was ${gap(b.gap)} the target with ${b.left.toFixed(1)} minutes left${b.need ? `, and it needed ${usd(Math.ceil(b.need))}` : ''}. ${side(b)} cost ${cents(b.price)}, ${b.bot === 'solo' ? 'which fits its rule.' : `which fits its ${b.rule} rule.`}`;
+function drawCards() {      // what each bot is doing and waiting for, this second
+  const m = S.market, T = now(), left = m ? (m.close - T) / 60 : 0, holding = S.bots.filter(b => m && S.bets.some(q => q.bot === b.key && q.ticker === m.ticker && q.result === 'open')).length;
+  for (const x of ['allLess', 'allNormal', 'allMore']) $(x).hidden = S.look_only; for (const b of S.bots) if (ROW[b.key]) ROW[b.key].slide.disabled = S.look_only;
+  $('botsNow').textContent = (S.look_only ? 'You can only look from this device. The sliders move on the Mac that runs the bots. ' : '') + (m ? (holding ? `${holding} of ${S.bots.length} bots have a bet in this market. ` : 'No bot has a bet in this market. ') + 'A bot buys when all three of its checks are ticked, once per market.' : '');
+  for (const b of S.bots) {
+    const r = ROW[b.key] || row(b), s = S.signals[b.key], q = m && S.bets.find(z => z.bot === b.key && z.ticker === m.ticker), last = S.bets.findLast(z => z.bot === b.key && (z.result === 'won' || z.result === 'lost')), on = b.windows.find(w => left <= w[0] && left >= w[1]), next = b.windows.find(w => left > w[0]); let chip, doing = '', checks = []; const ends = w => until(m.close - 60 * w[1]);
+    r.now = b; r.level = b.eager; if (r.sent === b.eager || Date.now() - r.at > 5000) r.sent = null; if (r.sent == null) { r.slide.value = b.eager; r.tell(b.eager) }
+    if (q && q.result !== 'not filled') {
+      const P = b.key === 'coinbase' || b.key === 'chance' || b.key === 'solo' ? m.coinbase : m.path, v = P.at(-1)?.[1], ahead = v != null && (v > m.target) === (q.side === 'up'), win = q.contracts - q.staked - q.fee;
+      chip = q.result === 'waiting' ? `${arrow(q.side)} OFFERED ${cents(q.price)}, ${side(q).toUpperCase()}` : `${arrow(q.side)} BOUGHT ${side(q).toUpperCase()} ${cents(q.price)}`;
+      doing = q.result === 'waiting' ? 'Waiting for someone to take the offer.' : `${v == null ? 'Bet placed' : ahead ? 'Winning right now' : 'Losing right now'}. Makes ${usd(Math.max(0, win), 2)} or loses ${usd(q.staked + q.fee, 2)}.`;
+      checks = [el('div', {className: 'wide'}, el('strong', {style: 'font-weight:600'}, `Why it ${q.result === 'waiting' ? 'offered' : 'bought'} at ${time(q.at)}`), el('br'), whyBought(q), ` ${b.choices.length > 1 ? `It was set to ${q.eager}.` : ''}`)];
+    } else if (!S.running) chip = 'NOT RUNNING'; else if (!b.on) chip = 'SWITCHED OFF'; else if (!m) { chip = 'WAITING'; doing = 'For the next market to open.' }
+    else if (q) { chip = 'NO BET'; doing = `Offered ${cents(q.price)} for ${side(q)}, but nobody took it.` }
+    else {
+      if (on && s?.phase) { chip = s.phase === 'dip' ? 'WAITING FOR A DIP' : 'LOOKING FOR A PICK'; doing = s.problem ? s.problem + '.' : s.phase === 'dip' ? [`Picked ${arrow(s.side)} ${Side(s.side)} at ${cents(s.first)}. Gives up in `, ends(on), '.'] : ['Stops looking in ', ends(on), '.'] } else if (on) { chip = 'LOOKING TO BUY'; doing = s?.problem ? s.problem + '.' : s?.kind ? ['Next look in ', until(m.close - 60 * Math.max(Math.floor(left), 0)), '. Stops in ', ends(on), '.'] : ['Stops looking in ', ends(on), '.'] } else if (next) { chip = 'WAITING'; doing = ['Starts looking in ', until(m.close - 60 * next[0]), '.'] } else { chip = 'DONE'; doing = ['No bet in this market. Next one opens in ', until(m.close), '.'] }
+      if ((on || next) && s && s.state !== 'over') checks = needs(b.key, s, m, T).map(check);
+    }
+    put(r.who, el('div', {}, el('strong', {style: 'font-weight:600'}, b.name), el('br'), el('span', {className: 'soft small'}, b.what)), el('span', {className: 'chip' + (q && q.result === 'open' ? ' has' : '')}, chip), el('div', {className: 'small', style: 'font-variant-numeric:tabular-nums'}, ...[doing].flat()), el('div', {className: 'small'}, b.finished ? el('strong', {style: 'font-weight:600'}, cash(b.profit)) : 'No finished bets yet', b.finished ? el('span', {className: 'soft'}, ` from ${b.finished} ${b.finished === 1 ? 'bet' : 'bets'}. Last one ${last.result} ${usd(Math.abs(last.pnl), 2)}.`) : null));
+    put(r.need, ...checks); if (r.more.open) r.why.replaceChildren(...reasons(b, s));
+  }
+}
+const Side = s => s === 'up' ? 'Up' : 'Down', arrow = s => s === 'up' ? '▲' : '▼';
+// What a bot needs before it buys: [met or not, name, how it is now, what it has to be]
+function needs(k, q, m, T) {
+  const left = el('span', {}, until(m.close, clock), ' left');
+  const time = [T >= q.opens && T <= q.closes, 'Time', left, `Needs ${q.kind ? '1' : (m.close - q.closes) / 60} to ${(m.close - q.opens) / 60} minutes left`], s = Side(q.side), cost = q.cost ? el('span', {}, `${s} costs `, num('cost' + k + m.ticker + q.side, q.cost, steady(q.cost))) : `Nobody is selling ${s}`;
+  if (q.phase === 'dip') return [time, [q.drop_ok, 'Dip', cost, `Needs to be ${cents(q.below)} or less, ${q.drop}¢ under its pick`], [q.ahead_ok, 'Still ahead', el('span', {}, 'BTC is ', num('gap' + k + m.ticker, Math.round(q.gap), gap(q.gap)), ' the target'), `Needs ${usd(Math.ceil(q.need))} or more ${q.side === 'up' ? 'above' : 'below'}`]];
+  if (q.kind === 'solo') return [[T >= q.opens && T <= q.closes, 'Time', left, 'Looks at 11, 10, 9 and 8 minutes left'], [q.gap_ok, 'Gap', el('span', {}, 'BTC is ', num('gap' + k + m.ticker, Math.round(q.gap), gap(q.gap)), ' the target'), q.need ? `Needs ${usd(Math.ceil(q.need))} or more, either way` : ''], [q.price_ok, 'Price', cost, `Needs to be under ${cents(q.most)}`]];
+  if (q.kind) return [time, [q.edge_ok, 'Edge', q.edge == null ? 'No price yet' : el('span', {}, `${s} has a ${Math.round(100 * q.chance)}% chance, so its edge is `, num('edge' + k + m.ticker, q.edge, `${q.edge < 0 ? '-' : '+'}${Math.abs(q.edge).toFixed(1)}¢`)), `Needs +${q.need}¢ or more`], [q.price_ok, 'Price', cost, `Needs to be over ${q.cheapest}¢`]];
+  return [time, [q.gap_ok, 'Gap', el('span', {}, 'BTC is ', num('gap' + k + m.ticker, Math.round(q.gap), gap(q.gap)), ' the target'), `Needs ${usd(Math.ceil(q.need))} or more, either way`], [q.price_ok, 'Price', cost, q.rule === 'main' ? `Needs to be under ${cents(q.limit)}` : q.most < 1 ? `Needs to be ${cents(q.limit)} to ${cents(q.most)}` : `Needs to be ${cents(q.limit)} or more`]];
+}
+const check = ([ok, name, have, want]) => el('div', {}, el('span', {className: 'mark' + (ok ? ' yes' : ''), 'aria-label': ok ? 'Yes' : 'No'}, ok ? '✓' : '✕'), el('div', {}, el('strong', {style: 'font-weight:600'}, name), el('br'), have, el('br'), el('span', {className: 'soft small'}, want)));
+let heard = 0, sound = null, last = '';
+function drawSignal() {
+  const T = now(), q = S?.signals.main, m = S?.market, old = !q || T - heard > 9 || T - q.at > 9, big = $('big'), C = $('checks'); let word, why, count = null, cls = 'big', state = old ? 'none' : q.state, title = 'BTC 15-minute bots';
+  if (!old && m && T >= m.close) state = 'over'; if (state === 'buy' && T > q.closes) state = 'wait';
+  if (state === 'none') { word = 'NO SIGNAL'; why = !S || T - heard > 9 ? "Lost contact with the bots. Don't go by this page until it's back." : m ? 'Getting live prices.' : 'Waiting for the next market to open.' }
+  else {
+    const s = Side(q.side), c = q.cost ? cents(q.cost) : null, more = q.need - Math.abs(q.gap), win = q.contracts - q.stake - q.fee, away = q.side === 'up' ? 'higher' : 'lower', lim = q.limit && cents(q.limit), dear = q.rule === 'main' ? `${s} costs ${c}, and this rule needs it under ${lim}` : `${s} costs ${c}, and this rule needs ${lim} or more`;
+    if (state === 'buy') { cls += ' buy'; word = `${arrow(q.side)} BUY ${s.toUpperCase()} NOW`; why = `${c} each. $${q.stake} makes ${usd(Math.max(0, win), 2)} if it's right and loses ${usd(q.stake + q.fee, 2)} if it's wrong.`; count = ['Window closes in', q.closes]; title = `${arrow(q.side)} BUY ${s.toUpperCase()} ${c}` }
+    else if (state === 'wait') { word = 'WAIT'; why = q.problem ? q.problem + '.' : !q.gap_ok ? `BTC needs to be ${usd(Math.max(1, Math.ceil(more)))} ${away} to buy ${s}.` : !q.price_ok ? (c ? dear : `Nobody is selling ${s}`) + '.' : 'Checking.'; count = ['Window closes in', q.closes]; title = 'Wait' }
+    else if (state === 'soon') { const t = q.opens - T, close = t <= 60; cls += close ? ' soon' : ''; word = close ? 'GET READY' : 'NOT YET'; why = q.problem ? q.problem + '.' : q.gap_ok && q.price_ok ? `${s} fits your rules so far, but it's too early.` : !q.gap_ok ? `As it stands, BTC would need to be ${usd(Math.max(1, Math.ceil(more)))} ${away} to buy ${s}.` : (c ? dear : `Nobody is selling ${s}`) + '.'; count = [`${q.rule === 'main' ? 'Main' : 'Late'} window opens in`, q.opens]; title = close ? 'Get ready' : 'Not yet' }
+    else { word = 'TOO LATE'; why = 'This market is done. Wait for the next one.'; count = ['Next market opens in', m.close]; title = 'Too late' }
+  }
+  $('signal').className = 'card ' + cls.slice(4); $('rulesSet').textContent = S ? `Set to ${S.bots[0].choices[S.bots[0].eager].name}` : ''; main.at = count ? count[1] : null; main.n = count ? secs(count[1]) : -1; put(big, el('div', {}, el('p', {className: 'word'}, word), el('p', {className: 'why'}, why)), count ? el('div', {className: 'count'}, el('span', {className: 'soft small'}, count[0]), el('b', {}, num('count', main.n, clock(main.n)))) : ''); document.title = document.hidden && !sound ? 'BTC 15-minute bots' : title;
+  const live = state !== 'none' && state !== 'over' && q.rule; C.hidden = !live; if (live) put(C, ...needs('big', q, m, T).map(x => check(x)));
+  const key = state === 'buy' ? m.ticker + q.side : ''; if (key && key !== last) { $('speak').textContent = word; if (sound) beep() } last = key;
+  if (S) { const mine = m && S.bets.find(b => b.bot === 'main' && b.ticker === m.ticker), b = S.bots[0]; $('record').textContent = (mine ? `The main bot bought ${side(mine)} at ${cents(mine.price)} at ${time(mine.at)}. One buy per market. ` : 'One buy per market. ') + (z => z ? `At the ${b.choices[b.eager].name} setting the main bot won ${z.won} of ${z.n} bets${z.n < 100 ? ', which is too few to prove it works' : ''}.` : `The main bot has no finished bets at the ${b.choices[b.eager].name} setting yet.`)(b.split[b.choices[b.eager].name]) }
+}
+function beep() { for (const [i, f] of [660, 880, 1100].entries()) { const o = sound.createOscillator(), g = sound.createGain(), t = sound.currentTime + i * .16; o.frequency.value = f; g.gain.setValueAtTime(.25, t); g.gain.exponentialRampToValueAtTime(.001, t + .15); o.connect(g).connect(sound.destination); o.start(t); o.stop(t + .16) } }
+$('sound').onclick = () => { if (sound) { sound.close(); sound = null } else { sound = new AudioContext(); beep() } $('sound').textContent = sound ? 'Sound is on' : 'Sound is off'; $('sound').setAttribute('aria-pressed', !!sound) };
+
+function drawBots() {
+  const done = b => b.result === 'won' || b.result === 'lost', run = {}, t = $('bots'); let lo = 0, hi = 1;
+  for (const b of S.bots) { let c = 0; run[b.key] = [0, ...S.bets.filter(q => q.bot === b.key && done(q)).map(q => c += q.pnl)]; lo = Math.min(lo, ...run[b.key]); hi = Math.max(hi, ...run[b.key]) }
+  const body = el('tbody'); for (const b of S.bots) { const r = run[b.key], c = el('td', {className: 'spark'}), W = 260, H = 46, s = sv(c, 'svg', {viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': `${b.name}, running total ${cash(b.profit)}`}), y = v => 6 + (hi - v) / (hi - lo) * (H - 12), n = Math.max(1, r.length - 1), x = i => 2 + i / n * (W - 10);
+    sv(s, 'line', {x1: 0, x2: W, y1: y(0), y2: y(0), class: 'z'}); if (r.length > 1) { sv(s, 'path', {d: 'M' + r.map((v, i) => x(i) + ',' + y(v)).join('L'), class: 'btc'}); sv(s, 'circle', {cx: x(n), cy: y(r[n]), r: 4, class: (r[n] < 0 ? 'lost' : 'won') + ' ring'}); tip(c, e => { const q = s.getBoundingClientRect(), i = Math.max(0, Math.min(n, Math.round(((e.clientX - q.left) / q.width * W - 2) / (W - 10) * n))); return i ? `After bet ${i}\n${cash(r[i])}` : 'Start' }) }
+    const open = S.bets.filter(q => q.bot === b.key && (q.result === 'open' || q.result === 'waiting')).length;
+    body.append(el('tr', {}, el('td', {}, el('strong', {style: 'font-weight:600'}, b.name), el('br'), el('span', {className: 'soft small'}, b.what + (b.on ? '' : '. Switched off')), b.versus ? el('span', {className: 'soft small'}, el('br'), b.versus) : null, Object.keys(b.split).length > 1 ? el('span', {className: 'soft small'}, el('br'), b.choices.filter(c => b.split[c.name]).map(c => `${c.name}: ${cash(b.split[c.name].profit)} from ${b.split[c.name].n}`).join('. ')) : null), el('td', {className: 'n'}, el('strong', {style: 'font-weight:600'}, b.finished ? cash(b.profit) : '—')), el('td', {className: 'n'}, b.finished + (open ? ` + ${open} open` : '')), el('td', {className: 'n'}, b.finished ? Math.round(100 * b.won / b.finished) + '%' : '—'), el('td', {className: 'n'}, b.finished ? Math.round(100 * b.needed) + '%' : '—'), c)) }
+  t.replaceChildren(el('thead', {}, el('tr', {}, el('th', {}, 'Bot'), ...['Profit', 'Finished bets', 'Won', 'Needed to break even'].map(h => el('th', {className: 'n'}, h)), el('th', {className: 'spark'}, 'Running total, bet by bet'))), body);
+  const few = S.bots.every(b => b.finished < 100); $('luck').textContent = (few ? 'Every bot has under 100 finished bets, which is too few to tell skill from luck. ' : 'Under 100 finished bets is too few to tell skill from luck. ') + 'The running totals share one scale.';
+}
+
+function drawStrip() {
+  const box = $('strip'), W = Math.max(280, box.clientWidth), small = W < 620, L = small ? 0 : 150, RH = small ? 46 : 36, T = 8, H = T + RH * S.bots.length + 26, d = +$('range').value, end = S.now, first = S.bets.length ? S.bets[0].at : end - 86400, a = d ? end - d * 86400 : first - 1800, x = t => L + 8 + (t - a) / (end - a) * (W - L - 20); box.replaceChildren();
+  const s = sv(box, 'svg', {viewBox: `0 0 ${W} ${H}`, height: H, role: 'group', 'aria-label': 'Every bet by time and bot'}), hours = (end - a) / 3600, step = [1, 2, 3, 4, 6, 12, 24, 48, 96, 168, 336, 720].find(h => hours / h <= (small ? 4 : 9)) || 1440, t0 = new Date(a * 1000); t0.setHours(0, 0, 0, 0);
+  for (let t = t0.getTime() / 1000; t <= end; t += step * 3600) if (t >= a) { sv(s, 'line', {x1: x(t), x2: x(t), y1: T, y2: H - 22, class: 'g'}); const h = new Date(t * 1000).getHours(); sv(s, 'text', {x: x(t), y: H - 5, 'text-anchor': 'middle'}, h && step < 24 ? new Date(t * 1000).toLocaleTimeString('en-US', {hour: 'numeric'}) : day(t)) }
+  S.bots.forEach((b, i) => { const y = T + RH * i + RH / 2 + (small ? 8 : 0); sv(s, 'text', {x: 0, y: small ? y - 15 : y + 4, class: 'ink'}, b.name); sv(s, 'line', {x1: L, x2: W, y1: y, y2: y, class: 'g'});
+    for (const q of S.bets) if (q.bot === b.key && q.at >= a) { const X = x(q.at); if (pick === id(q)) sv(s, 'circle', {cx: X, cy: y, r: 11, class: 'sel'}); sv(s, 'path', {d: tri(X, y, q.side === 'up'), class: cls(q)}); const h = sv(s, 'rect', {x: X - 9, y: y - 14, width: 18, height: 28, class: 'hit'}); tip(h, about(q)); h.addEventListener('click', () => choose(q)) } });
+  $('betKeys').replaceChildren(key('plain', true, 'Bought Up'), key('plain', false, 'Bought Down'), key('won', true, 'Won'), key('lost', true, 'Lost'), key('open', true, 'Still open'), key('nofill', true, 'Never filled'), el('span', {}, 'Click a bet to see how it went'));
+}
+
+async function choose(b, scroll) { followLatest = false; pick = id(b); drawStrip(); drawList(); await drawDetail(b); if (scroll) $('detail').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'nearest'}) }
+async function drawDetail(b) {
+  const box = $('detail'), want = id(b); let m = markets[b.ticker];
+  if (!m || !m.result) { try { const r = await fetch('/market?ticker=' + encodeURIComponent(b.ticker)); if (!r.ok) throw 0; m = await r.json(); if (m.result) markets[b.ticker] = m } catch { m = null } }
+  if (S.market?.ticker === b.ticker) m = S.market;
+  if (pick !== want) return; b = S.bets.find(q => id(q) === want) || b; const mates = S.bets.filter(q => q.ticker === b.ticker && q.bot !== b.bot && q.result !== 'not filled'), chart = el('div'), D = el('dl'), add = (k, v) => D.append(el('dt', {}, k), el('dd', {}, v));
+  add('Result', words[b.result] + (b.result === 'won' || b.result === 'lost' ? ' ' + cash(b.pnl) : '')); add('Paid', b.staked ? `${usd(b.staked, 2)} at ${cents(b.price)}` : `Offered ${cents(b.price)}`); if (b.contracts) add('Pays if it wins', usd(b.contracts, 2)); if (b.fee) add('Kalshi fee', usd(b.fee, 2));
+  add('Bought', `${time(b.at)}, ${b.left.toFixed(1)} min left`); add('BTC then', gap(b.gap) + ' target'); add('By the price on', ['coinbase', 'chance', 'solo'].includes(b.bot) ? 'Coinbase' : 'Robinhood'); if (b.chance) add('Its estimate', Math.round(100 * b.chance) + '% to win'); add('Set to', b.eager); if (m) add('Target', usd(m.target, 2)); if (m?.final) add('Ended at', usd(m.final, 2)); if (mates.length) add('Also bet', mates.map(q => `${nameOf(q.bot)} (${side(q)})`).join(', '));
+  box.replaceChildren(el('div', {className: 'head'}, el('h2', {}, `${nameOf(b.bot)}: ${b.result === 'not filled' ? 'offered to buy' : 'bought'} ${side(b)} on ${day(b.at)} at ${time(b.at)}`), el('p', {className: 'soft small'}, S.market?.ticker === b.ticker ? 'BTC on Robinhood' : 'BTC on Coinbase, minute by minute')), el('p', {style: 'margin-bottom:10px'}, el('strong', {style: 'font-weight:600'}, 'Why: '), whyBought(b)), el('div', {className: 'detail'}, chart, D)); if (m && m.path.length) path(chart, m, [b]); else chart.append(el('p', {className: 'soft'}, "Couldn't load BTC's path for this market. Click the bet again to retry."));
+  picked = b;
+}
+
+function drawList() {
+  const B = S.bets.filter(b => !only || b.bot === only).reverse(), f = $('filter'); f.replaceChildren(...[['', 'All bots'], ...S.bots.map(b => [b.key, b.name])].map(([k, n]) => el('button', {onclick: () => { only = k; rows = 25; drawList() }, 'aria-pressed': only === k}, n))); $('listTitle').textContent = only ? nameOf(only) + ' bets' : 'All bets';
+  const body = el('tbody', {}, ...B.slice(0, rows).map(b => { const go = () => choose(b, true), mark = document.createElementNS(NS, 'svg'); mark.setAttribute('viewBox', '0 0 14 14'); mark.style.cssText = 'display:inline-block;width:13px;height:13px;margin-right:7px;vertical-align:-1px'; mark.setAttribute('aria-hidden', 'true'); sv(mark, 'path', {d: tri(7, 7, b.side === 'up', 5), class: cls(b)});
+    return el('tr', {onclick: go, className: pick === id(b) ? 'on' : ''}, el('td', {}, el('button', {className: 'link', onclick: e => { e.stopPropagation(); go() }}, `${day(b.at)}, ${time(b.at)}`)), el('td', {}, nameOf(b.bot)), el('td', {}, mark, side(b)), el('td', {className: 'n'}, b.left.toFixed(0)), el('td', {className: 'n'}, gap(b.gap)), el('td', {className: 'n'}, cents(b.price)), el('td', {className: 'gapl'}, words[b.result]), el('td', {className: 'n'}, b.result === 'won' || b.result === 'lost' ? cash(b.pnl) : '')) }));
+  $('list').replaceChildren(el('thead', {}, el('tr', {}, ...[['Time'], ['Bot'], ['Side'], ['Min left', 1], ['BTC from target', 1], ['Price', 1], ['Result', 2], ['Profit', 1]].map(([h, n]) => el('th', {className: ['', 'n', 'gapl'][n || 0]}, h)))), body); $('more').hidden = B.length <= rows;
+}
+
+function drawStatus() {
+  const s = $('status'), ago = S.now - S.seen; s.replaceChildren(el('span', {className: 'dot ' + (S.running ? 'on' : 'off')}), S.running ? `Bots running. Updated ${time(S.now)}` : S.seen ? `Bots not running. Last seen ${day(S.seen)}, ${time(S.seen)}` : 'Bots not running');
+  const p = $('problem'); p.hidden = !(S.stopped || !S.running); p.textContent = S.stopped ? 'A file called STOP is in the project folder, so no bot is buying. Delete it to start again.' : 'The bots only bet while the Mac is awake and this is running in the project folder: uv run python -m bot paper';
+}
+// The AI: its answer, what it's looking at, and its log
+const sure99 = p => Math.min(99, Math.round(100 * p));      // nothing is 100% sure before the close
+function drawAI() {
+  const m = S?.market, q = m?.ai, T = now(), bad = !q ? 'Waiting for the next market to open.' : T - heard > 9 || T - q.at > 12 ? "Lost contact, so don't go by this until it's back." : q.problem && q.problem + '.', big = $('aiBig'), body = $('aiBody'); $('aiBy').textContent = m ? `By ${time(m.close)}` : '';
+  if (bad || T >= m.close) { put(big, el('div', {}, el('p', {className: 'word'}, bad ? 'NO SUGGESTION' : 'FINISHED'), el('p', {className: 'why'}, bad || 'Waiting for the next market to open.'))); body.replaceChildren(); return }
+  const up = 100 * q.up, s = Side(q.side), k = 100 * q.kalshi; put(big, el('div', {}, el('p', {className: 'word'}, q.call ? `${arrow(q.side)} ${s.toUpperCase()}` : 'TOO CLOSE'), el('p', {className: 'why'}, q.call ? `It expects BTC to end ${q.side === 'up' ? 'above' : 'below'} ${usd(m.target, 2)}.` : "It can't tell which way this one ends.")), el('div', {className: 'count'}, el('span', {className: 'soft small'}, `Chance of ${s}`), el('b', {}, num('aisure', sure99(q.sure), `${sure99(q.sure)}%`))));
+  const buy = !q.cost ? `Nobody is selling ${s} right now.` : `${s} costs ${cents(q.cost)} plus a ${(100 * q.fee).toFixed(1)}¢ fee, ` + (q.worth > 0 ? `${q.worth.toFixed(1)}¢ less than the AI's chance is worth.` : `which is more than the AI's chance is worth.`);
+  body.replaceChildren(el('div', {}, el('div', {className: 'sure', role: 'img', 'aria-label': `The AI gives Up ${up.toFixed(0)}%. Kalshi's traders give it ${k.toFixed(0)}%`}, el('i', {style: `left:${Math.min(50, up)}%;width:${Math.abs(up - 50)}%`}), el('u'), el('s', {style: `left:${k}%`})), el('div', {className: 'soft small', style: 'display:flex;justify-content:space-between'}, el('span', {}, '▼ Down'), el('span', {}, '50 / 50'), el('span', {}, 'Up ▲'))),
+    el('p', {}, el('strong', {style: 'font-weight:600'}, "Kalshi's traders: "), `${k >= 50 ? 'Up' : 'Down'} ${sure99(Math.max(k, 100 - k) / 100)}%, the circle on the bar.`), el('p', {}, el('strong', {style: 'font-weight:600'}, 'Worth buying at this price? '), (!(q.worth > 0) ? 'No. ' : q.worth < 2 ? 'Not really. ' : 'Maybe. ') + buy + (!(q.worth > 0) ? '' : q.worth < 2 ? ' Gaps under 2¢ lost money or were just luck on past markets.' : ' That can still be luck.')), ...[[1, 'Pointing Up'], [-1, 'Pointing Down']].map(([d, t]) => { const L = q.readings.filter(r => r.dir === d).map(r => r.name); return el('p', {}, el('strong', {style: 'font-weight:600'}, t + ': '), L.length ? L.map((n, i) => i ? n[0].toLowerCase() === 'k' ? n : n[0].toLowerCase() + n.slice(1) : n).join(', ') + '.' : 'Nothing right now.') }));
+  if (AIS) { const n = Math.max(1, Math.min(14, Math.ceil((m.close - T) / 60))), h = AIS.past.right[n]; $('aiRecord').textContent = `With ${n} min left it was right ${Math.round(100 * h[0])}% of the time on past markets. So was Kalshi's favorite${Math.round(100 * h[0]) === Math.round(100 * h[1]) ? '' : `, at ${Math.round(100 * h[1])}%`}.` }
+}
+function drawSees() {
+  const m = S.market, q = m?.ai, go = d => el('span', {className: 'go' + (d ? '' : ' no')}, d > 0 ? '▲ Up' : d < 0 ? '▼ Down' : 'Neither');
+  $('sees').replaceChildren(...(q?.readings || []).map(r => el('div', {className: 'see'}, el('div', {}, el('strong', {style: 'font-weight:600'}, r.name), el('div', {className: 'soft small'}, r.text)), go(r.dir))), ...(q?.readings ? [] : [el('p', {className: 'soft'}, q?.problem || 'Waiting for the next market to open.')]));
+  $('signs').replaceChildren(...(m?.events.length ? m.events.slice().reverse().map(e => el('div', {className: 'see'}, el('div', {}, el('strong', {style: 'font-weight:600'}, e.name), el('span', {className: 'soft small'}, `  ${time(e.at)}`), el('div', {className: 'soft small'}, signOf(e.kind) ? signPast(signOf(e.kind)) : '')), go(e.side === 'up' ? 1 : -1))) : [el('p', {className: 'soft'}, 'None yet in this market. They also show on the graph.')]));
+  const box = $('lean'), P = m?.ai_line || []; box.replaceChildren(); $('leanKeys').textContent = P.length ? "Thick: the AI. Thin: Kalshi's traders" : ''; if (!P.length) return;
+  const W = Math.max(260, box.clientWidth), H = 170, L = 46, R = 52, T = 8, B = 24, s = sv(box, 'svg', {viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': `Chance of Up through this market. The AI is at ${Math.round(100 * P.at(-1)[1])}%`}), x = t => L + (Math.max(m.close - 900, t) - m.close + 900) / 900 * (W - L - R), y = v => T + (1 - v) * (H - T - B), d = i => P.map((p, j) => (j && p[0] - P[j - 1][0] < 60 ? 'L' : 'M') + x(p[0]).toFixed(1) + ',' + y(p[i]).toFixed(1)).join('');
+  for (const [v, t] of [[1, 'Up'], [.5, '50 / 50'], [0, 'Down']]) { sv(s, 'line', {x1: L, x2: W - R, y1: y(v), y2: y(v), class: v === .5 ? 'target' : 'g'}); sv(s, 'text', {x: L - 6, y: y(v) + (v === 1 ? 9 : v ? 4 : 0), 'text-anchor': 'end'}, t) }
+  for (const k of [15, 10, 5, 0]) sv(s, 'text', {x: x(m.close - 60 * k), y: H - 5, 'text-anchor': k === 15 ? 'start' : 'middle'}, k === 15 ? time(m.close - 900) : k ? `${k} min` : time(m.close));
+  sv(s, 'path', {d: d(2), class: 'ln', style: 'stroke:var(--none);stroke-width:1.5'}); sv(s, 'path', {d: d(1), class: 'ln', style: 'stroke:var(--ink);stroke-width:3'}); const e = P.at(-1); sv(s, 'circle', {cx: x(e[0]), cy: y(e[1]), r: 5, class: 'dt', style: 'fill:var(--ink)'}); sv(s, 'text', {x: x(e[0]) + 9, y: y(e[1]) + 4, class: 'halo'}, `${sure99(Math.max(e[1], 1 - e[1]))}% ${e[1] >= .5 ? 'Up' : 'Down'}`);
+  const h = sv(s, 'rect', {x: L, y: T, width: W - L - R, height: H - T - B, fill: 'transparent'}); tip(h, ev => { const r = s.getBoundingClientRect(), t = m.close - 900 + ((ev.clientX - r.left) * W / r.width - L) / (W - L - R) * 900, p = P.reduce((a, b) => Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a); return Math.abs(p[0] - t) > 40 ? '' : `${time(p[0])}\nAI: ${Math.round(100 * p[1])}% Up\nKalshi's traders: ${Math.round(100 * p[2])}% Up` });
+}
+function drawGlance() {
+  const m = S.market; $('glance').replaceChildren(...S.bots.map(b => { const q = m && S.bets.find(z => z.bot === b.key && z.ticker === m.ticker), st = S.signals[b.key]?.state, [chip, has] = q ? q.result === 'open' ? [`${arrow(q.side)} BOUGHT ${side(q).toUpperCase()} ${cents(q.price)}`, 1] : q.result === 'waiting' ? [`${arrow(q.side)} OFFERED ${cents(q.price)}`, 0] : ['NO BET', 0] : !S.running ? ['NOT RUNNING', 0] : !b.on ? ['SWITCHED OFF', 0] : st === 'wait' || st === 'buy' ? [{dip: 'WAITING FOR A DIP', look: 'LOOKING FOR A PICK'}[S.signals[b.key].phase] || 'LOOKING TO BUY', 0] : st === 'over' ? ['DONE', 0] : ['WAITING', 0];
+    return el('button', {onclick: () => show('bots')}, el('strong', {style: 'font-weight:600'}, b.name), el('span', {className: 'chip' + (has ? ' has' : '')}, chip), el('span', {className: 'soft small'}, `${b.finished ? cash(b.profit) + ' so far' : 'No finished bets'} · ${b.choices.length < 2 ? 'Locked' : b.choices[b.eager].name}`)) }));
+}
+async function loadAI() { try { const r = await fetch('/ai'); if (r.ok) AIS = await r.json() } catch {} }
+const pct = (a, n) => n ? `${Math.round(100 * a / n)}%` : '—';
+function drawLog() {
+  if (!AIS) return; const A = AIS, P = A.past, few = A.markets < 100, tile = (n, v, w) => el('div', {className: 'tile'}, el('div', {className: 'name'}, n), el('div', {className: 'num'}, v), el('div', {className: 'soft small'}, w)), say = p => p == null ? '' : `${p >= .5 ? '▲ Up' : '▼ Down'} ${sure99(Math.max(p, 1 - p))}%`;
+  $('aiUse').textContent = `Taught by ${P.taught.toLocaleString()} past markets. Learned from ${A.markets.toLocaleString()} live ${A.markets === 1 ? 'one' : 'ones'} since`;
+  $('aiTiles').replaceChildren(...[10, 5, 2].map(k => { const a = A.at[k]; return tile(`Right with ${k} min left`, a.n ? `${a.ai} of ${a.n}` : '—', `${a.n ? `Kalshi's favorite: ${a.kalshi} of ${a.n}. ` : ''}Past markets: ${Math.round(100 * P.right[k][0])}%, Kalshi's favorite ${Math.round(100 * P.right[k][1])}%`) }), tile('Has learning helped?', !A.looks ? '—' : few ? 'Too early' : A.miss_learned < A.miss_starting ? 'Yes' : 'Not yet', A.use === 'learned' ? "It's using what it learned here" : "It's using its starting knowledge"));
+  $('aiPlain').textContent = `${!A.markets ? 'No live market has finished yet. ' : few ? `${A.markets} live ${A.markets === 1 ? 'market is' : 'markets are'} too few to judge. ` : ''}On ${P.markets.toLocaleString()} past markets the AI was right about as often as Kalshi's own price, and no more. It shows which way a market leans. It hasn't shown it can beat the price you pay.`;
+  const mark = (p, r) => p == null ? '' : el('span', {}, say(p) + ' ', el('span', {className: (p >= .5) === (r === 'up') ? 'ok' : 'no'}, (p >= .5) === (r === 'up') ? '✓' : '✕'));
+  $('aiList').replaceChildren(el('thead', {}, el('tr', {}, ...['Closed', '10 min left', '5 min left', '2 min left', 'Ended', 'Indicators that showed up'].map(h => el('th', {}, h)))), el('tbody', {}, ...(A.log.length ? A.log.slice(0, 60).map(r => { const t = closeOf(r.ticker); return el('tr', {}, el('td', {style: 'white-space:nowrap'}, `${day(t)}, ${time(t)}`), ...[10, 5, 2].map(k => el('td', {style: 'white-space:nowrap'}, mark(r.calls[k], r.result))), el('td', {style: 'white-space:nowrap'}, r.result === 'up' ? '▲ Up' : '▼ Down'), el('td', {className: 'soft small'}, r.signs.map(z => z.name).join(', ') || 'None')) }) : [el('tr', {}, el('td', {colSpan: 6, className: 'soft'}, 'The first one appears when this market closes.'))])));
+  $('aiSigns').replaceChildren(el('thead', {}, el('tr', {}, el('th', {}, 'Indicator'), ...['Past markets: right', "Kalshi's price said", 'Times', 'Live: right'].map(h => el('th', {className: 'n'}, h)))), el('tbody', {}, ...A.indicators.map(i => el('tr', {}, el('td', {}, el('strong', {style: 'font-weight:600'}, i.name), el('br'), el('span', {className: 'soft small'}, i.what)), el('td', {className: 'n'}, i.past ? (100 * i.past.right).toFixed(1) + '%' : 'New'), el('td', {className: 'n'}, i.past ? (100 * i.past.kalshi).toFixed(1) + '%' : '—'), el('td', {className: 'n'}, i.past ? i.past.n.toLocaleString() : '—'), el('td', {className: 'n'}, i.n ? `${i.right} of ${i.n}` : '—')))));
+}
+const closeOf = t => { const [, y, mo, d, h, mi] = t.match(/-(\d\d)(\w{3})(\d\d)(\d\d)(\d\d)-/), M = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'].indexOf(mo), u = Date.UTC(2000 + +y, M, +d, +h, +mi), ny = new Date(new Date(u).toLocaleString('en-US', {timeZone: 'America/New_York'})), z = new Date(new Date(u).toLocaleString('en-US', {timeZone: 'UTC'})); return (u + (z - ny)) / 1000 };      // the name holds New York time
+
+function show(t, first) { tab = ['live', 'bots', 'results', 'ailog'].includes(t) ? t : 'live'; for (const n of document.querySelectorAll('[data-tab]')) n.hidden = n.dataset.tab !== tab; for (const b of document.querySelectorAll('nav [data-go]')) b.setAttribute('aria-selected', b.dataset.go === tab); drawn.k = drawn.ai = ''; if (!first) { history.replaceState(null, '', '#' + tab); scrollTo(0, 0) } if (S) draw() }
+for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => show(b.dataset.go); addEventListener('hashchange', () => show(location.hash.slice(1), true));
+function draw() {      // only what's on screen
+  drawStatus(); drawSignal(); $('link').textContent = S.look_only || !S.link ? '' : `On another device on the same Wi-Fi, open ${S.link}. It can look but not change anything.`; if (tab === 'live') { drawAI(); drawNow(); drawGlance(); drawSees() } if (tab === 'bots') drawCards(); if (tab === 'ailog') { const k = JSON.stringify(AIS && [AIS.looks, AIS.markets]); if (drawn.ai !== k) { drawn.ai = k; drawLog() } }
+  if (tab !== 'results') return; if (picked && S.market?.ticker === picked.ticker && pick === id(picked)) drawDetail(picked); const k = JSON.stringify([S.bets, S.bots.map(b => b.on), Math.floor(S.now / 300)]);
+  if (drawn.k !== k) { drawn.k = k; drawBots(); drawStrip(); const last = S.bets.at(-1), cur = followLatest ? last : S.bets.find(b => id(b) === pick) || last; if (cur) { pick = id(cur); drawStrip(); drawDetail(cur) } else $('detail').replaceChildren(el('p', {className: 'soft'}, 'No bets yet.')); drawList() }
+}
+let askedAI = 0;
+async function refresh() {
+  try { const r = await fetch('/state' + (S?.n ? '?after=' + S.n : ''), {signal: AbortSignal.timeout(8000)}); if (!r.ok) throw 0; S = await r.json(); setClock(S.now); heard = now() } catch { drawSignal(); if (S && tab === 'live') drawAI(); $('status').replaceChildren(el('span', {className: 'dot off'}), 'Lost contact with the bots. Trying again'); return }
+  if (Date.now() - askedAI > 15000) { askedAI = Date.now(); await loadAI() } draw();
+}
+$('range').onchange = drawStrip; $('more').onclick = () => { rows += 50; drawList() }; let w = innerWidth; addEventListener('resize', () => { if (innerWidth !== w && S) { w = innerWidth; drawn.k = ''; draw() } });
+const tick = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000)'], {type: 'text/javascript'})));      // keeps time even when the page is behind another window
+let busy = false, asked = 0;
+async function go() {      // asks for the next prices as soon as it has the last ones. The bots answer the moment there's something new
+  if (busy || document.hidden && !sound) return; busy = true; asked = Date.now(); const had = heard; try { await refresh() } finally { busy = false } if (S?.n && heard !== had && !document.hidden) setTimeout(go, Math.max(0, 300 - (Date.now() - asked)));
+}
+tick.onmessage = () => { if (document.hidden && !sound) { document.title = 'BTC 15-minute bots'; return } drawSignal(); if (S && tab === 'bots') drawCards(); go() };
+show(location.hash.slice(1), true); go(); addEventListener('visibilitychange', () => { if (!document.hidden) go() });
+</script>
