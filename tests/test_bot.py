@@ -278,6 +278,10 @@ def test_finished_markets_keep_their_prices(tmp_path, monkeypatch):
     monkeypatch.setattr(view, "LINES", tmp_path/"l.json"); o = dict(ticker="A", target=100, close_ts=1000); m = view.new_market(o); m["sources"]["kraken"] = [[250, 101]]; m["kalshi"] = [[250, 100.5]]; view.keep_lines(m)
     view.new_market(o); assert not (tmp_path/"prices").exists()      # a restart in the same market isn't the end of it
     view.new_market(dict(o, ticker="B")); x = json.load(gzip.open(tmp_path/"prices"/"A.json.gz")); assert x["sources"]["kraken"] == [[250, 101]] and x["kalshi"] == [[250, 100.5]] and (x["target"], x["close"]) == (100, 1000)
+def test_minute_prices_are_asked_for_fresh(monkeypatch):
+    """Coinbase repeats an old answer for 5 minutes unless each minute's question is a new one, and the Solo bot can't look without the latest minute."""
+    from bot import feeds; asked = []; clock = [1200.0]; monkeypatch.setattr(feeds.time, "time", lambda: clock[0]); monkeypatch.setattr(feeds, "_get", lambda url, **p: asked.append(p) or [[1140, 0, 0, 0, 50, 1], [1080, 0, 0, 0, 49, 1]])
+    assert feeds.minutes() == [[1140, 49, 1], [1200, 50, 1]]; clock[0] = 1259; feeds.minutes(); clock[0] = 1260; feeds.minutes(); assert asked[0] == asked[1] != asked[2] and asked[0]["end"] == 1260 and (asked[0]["end"]-asked[0]["start"])/60 < 300
 def test_average_of_the_exchanges():
     from bot import view
     line = lambda v: [[100, v], [110, v+10]]; m = dict(close=1000, coinbase=line(100), sources=dict(a=line(101), b=line(102), c=line(103), d=line(154))); mean, mid = view.average(m, 110); assert mean[0] == [100, 112.0] and mean[-1] == [110, 122.0] and mid[-1][1] == 112

@@ -73,8 +73,10 @@ def kalshi_line(ticker, since):
     return [[x["t"]/1000, round(x["v"], 2)] for x in j if x["t"]/1000 >= since]
 
 def minutes():
-    """Coinbase's past few hours: [end of the minute, price, BTC traded]. The last one is still going."""
-    return [[x[0]+60, float(x[4]), float(x[5])] for x in sorted(_get("https://api.exchange.coinbase.com/products/BTC-USD/candles", granularity=60))]
+    """Coinbase's past few hours: [end of the minute, price, BTC traded]. The last one is still going.
+    It names the start and end because without them Coinbase hands out the same answer for 5 minutes, so the latest minutes are missing."""
+    m = int(time.time()//60*60)
+    return [[x[0]+60, float(x[4]), float(x[5])] for x in sorted(_get("https://api.exchange.coinbase.com/products/BTC-USD/candles", granularity=60, start=m-298*60, end=m+60))]
 
 def trades(after=0):
     """Coinbase's latest trades, newer than trade number `after`: ([time, 1 if someone bought or -1 if someone sold, size], the newest number). Coinbase names the side that was waiting, so a "sell" is somebody buying."""
