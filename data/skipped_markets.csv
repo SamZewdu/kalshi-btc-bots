@@ -1,0 +1,108 @@
+closed,ticker,main,late,failed_checks
+2026-12-26 19:30,KXBTC15M-26DEC262130-30,"biggest gap $69, needs $150","biggest gap $29, needs $300",0
+2026-12-26 19:45,KXBTC15M-26DEC262145-45,"biggest gap $28, needs $150","biggest gap $67, needs $300",0
+2026-12-26 20:00,KXBTC15M-26DEC262200-00,"biggest gap $54, needs $150","biggest gap $24, needs $300",0
+2026-12-26 20:15,KXBTC15M-26DEC262215-15,"biggest gap $61, needs $150","biggest gap $64, needs $300",0
+2026-12-26 20:30,KXBTC15M-26DEC262230-30,"biggest gap $42, needs $150","biggest gap $19, needs $300",0
+2026-12-26 20:45,KXBTC15M-26DEC262245-45,"biggest gap $80, needs $150","biggest gap $71, needs $300",0
+2026-12-26 21:00,KXBTC15M-26DEC262300-00,"biggest gap $34, needs $150","biggest gap $18, needs $300",0
+2026-12-26 21:15,KXBTC15M-26DEC262315-15,"biggest gap $138, needs $150","biggest gap $126, needs $300",0
+2026-12-26 21:30,KXBTC15M-26DEC262330-30,"biggest gap $20, needs $90","biggest gap $48, needs $90",2
+2026-12-26 21:45,KXBTC15M-26DEC262345-45,"biggest gap $51, needs $90","biggest gap $42, needs $90",1
+2026-12-26 22:00,KXBTC15M-26DEC270000-00,"biggest gap $55, needs $90","biggest gap $46, needs $90",0
+2026-12-26 22:30,KXBTC15M-26DEC270030-30,"gap was 0.0 normal moves, needs 1","biggest gap $46, needs $300",3
+2026-12-26 22:45,KXBTC15M-26DEC270045-45,"gap was 0.8 normal moves, needs 1","biggest gap $85, needs $300",0
+2026-12-26 23:00,KXBTC15M-26DEC270100-00,"gap was 0.6 normal moves, needs 1","biggest gap $20, needs $300",0
+2026-12-26 23:15,KXBTC15M-26DEC270115-15,"gap was 0.8 normal moves, needs 1","biggest gap $20, needs $300",0
+2026-12-26 23:30,KXBTC15M-26DEC270130-30,"gap was 0.8 normal moves, needs 1","biggest gap $51, needs $300",0
+2026-12-27 00:00,KXBTC15M-26DEC270200-00,"gap was 0.2 normal moves, needs 1","biggest gap $14, needs $300",0
+2026-12-27 00:30,KXBTC15M-26DEC270230-30,"gap was 0.6 normal moves, needs 1","biggest gap $25, needs $300",0
+2026-12-27 01:00,KXBTC15M-26DEC270300-00,"gap was 0.7 normal moves, needs 1","biggest gap $75, needs $300",0
+2026-12-27 01:15,KXBTC15M-26DEC270315-15,"gap was 0.5 normal moves, needs 1","biggest gap $44, needs $300",0
+2026-12-27 01:30,KXBTC15M-26DEC270330-30,"gap was 0.8 normal moves, needs 1","biggest gap $243, needs $300",0
+2026-12-27 01:45,KXBTC15M-26DEC270345-45,"gap was 0.9 normal moves, needs 1","biggest gap $51, needs $300",0
+2026-12-27 02:00,KXBTC15M-26DEC270400-00,"gap was 0.6 normal moves, needs 1","biggest gap $44, needs $300",0
+2026-12-27 02:15,KXBTC15M-26DEC270415-15,"gap was 0.8 normal moves, needs 1","biggest gap $52, needs $300",0
+2026-12-27 02:30,KXBTC15M-26DEC270430-30,"gap was 0.8 normal moves, needs 1","biggest gap $117, needs $300",0
+2026-12-27 02:45,KXBTC15M-26DEC270445-45,"gap was 0.9 normal moves, needs 1","biggest gap $72, needs $300",0
+2026-12-27 03:00,KXBTC15M-26DEC270500-00,"gap was 0.4 normal moves, needs 1","biggest gap $84, needs $300",0
+2026-12-27 03:15,KXBTC15M-26DEC270515-15,"gap was 0.8 normal moves, needs 1","biggest gap $75, needs $300",0
+2026-12-27 03:45,KXBTC15M-26DEC270545-45,"gap was 0.6 normal moves, needs 1","biggest gap $56, needs $300",0
+2026-12-27 04:00,KXBTC15M-26DEC270600-00,"gap was 0.7 normal moves, needs 1","biggest gap $42, needs $300",0
+2026-12-27 04:30,KXBTC15M-26DEC270630-30,"gap was 0.5 normal moves, needs 1","biggest gap $42, needs $300",0
+2026-12-27 04:45,KXBTC15M-26DEC270645-45,"gap was 0.5 normal moves, needs 1","biggest gap $105, needs $300",0
+2026-12-27 05:30,KXBTC15M-26DEC270730-30,"gap was 0.9 normal moves, needs 1","biggest gap $187, needs $300",0
+2026-12-27 05:45,KXBTC15M-26DEC270745-45,"gap was 0.6 normal moves, needs 1","biggest gap $102, needs $300",0
+2026-12-27 06:00,KXBTC15M-26DEC270800-00,"gap was 0.8 normal moves, needs 1","biggest gap $59, needs $300",0
+2026-12-27 06:15,KXBTC15M-26DEC270815-15,"gap was 0.5 normal moves, needs 1","biggest gap $80, needs $300",0
+2026-12-27 06:30,KXBTC15M-26DEC270830-30,"gap was 0.4 normal moves, needs 1","biggest gap $48, needs $300",0
+2026-12-27 07:00,KXBTC15M-26DEC270900-00,"gap was 0.7 normal moves, needs 1","biggest gap $202, needs $300",0
+2026-12-27 07:30,KXBTC15M-26DEC270930-30,"gap was 0.4 normal moves, needs 1","biggest gap $63, needs $300",0
+2026-12-27 08:00,KXBTC15M-26DEC271000-00,"gap was 0.7 normal moves, needs 1","biggest gap $76, needs $300",0
+2026-12-27 08:15,KXBTC15M-26DEC271015-15,"gap was 0.5 normal moves, needs 1","biggest gap $57, needs $300",0
+2026-12-27 08:30,KXBTC15M-26DEC271030-30,"gap was 0.9 normal moves, needs 1","biggest gap $151, needs $300",0
+2026-12-27 08:45,KXBTC15M-26DEC271045-45,"gap was 0.6 normal moves, needs 1","biggest gap $74, needs $300",0
+2026-12-27 09:00,KXBTC15M-26DEC271100-00,"gap was 0.7 normal moves, needs 1","biggest gap $50, needs $300",0
+2026-12-27 09:30,KXBTC15M-26DEC271130-30,"gap was 0.9 normal moves, needs 1","biggest gap $117, needs $300",0
+2026-12-27 09:45,KXBTC15M-26DEC271145-45,"gap was 0.5 normal moves, needs 1","biggest gap $43, needs $300",0
+2026-12-27 10:00,KXBTC15M-26DEC271200-00,"gap was 0.4 normal moves, needs 1","biggest gap $53, needs $300",0
+2026-12-27 10:15,KXBTC15M-26DEC271215-15,"gap was 0.9 normal moves, needs 1","biggest gap $44, needs $300",0
+2026-12-27 10:30,KXBTC15M-26DEC271230-30,"gap was 0.2 normal moves, needs 1","biggest gap $54, needs $300",0
+2026-12-27 11:15,KXBTC15M-26DEC271315-15,"gap was 0.6 normal moves, needs 1","biggest gap $45, needs $300",0
+2026-12-27 11:30,KXBTC15M-26DEC271330-30,"gap was 0.7 normal moves, needs 1","biggest gap $32, needs $300",0
+2026-12-27 11:45,KXBTC15M-26DEC271345-45,"gap was 0.3 normal moves, needs 1","biggest gap $66, needs $300",0
+2026-12-27 12:00,KXBTC15M-26DEC271400-00,"gap was 0.3 normal moves, needs 1","biggest gap $41, needs $300",0
+2026-12-27 12:15,KXBTC15M-26DEC271415-15,"gap was 0.4 normal moves, needs 1","biggest gap $59, needs $300",0
+2026-12-27 12:30,KXBTC15M-26DEC271430-30,"gap was 0.5 normal moves, needs 1","biggest gap $157, needs $300",0
+2026-12-27 12:45,KXBTC15M-26DEC271445-45,"gap was 0.7 normal moves, needs 1","biggest gap $67, needs $300",0
+2026-12-27 13:00,KXBTC15M-26DEC271500-00,"gap was 0.9 normal moves, needs 1","biggest gap $69, needs $300",0
+2026-12-27 13:15,KXBTC15M-26DEC271515-15,"gap was 0.0 normal moves, needs 1","biggest gap $136, needs $300",0
+2026-12-27 13:30,KXBTC15M-26DEC271530-30,"gap was 0.9 normal moves, needs 1","biggest gap $130, needs $300",0
+2026-12-27 13:45,KXBTC15M-26DEC271545-45,"gap was 0.7 normal moves, needs 1","biggest gap $154, needs $300",0
+2026-12-27 14:15,KXBTC15M-26DEC271615-15,not watched,not watched,1
+2026-12-27 14:30,KXBTC15M-26DEC271630-30,not watched,"gap was 0.0 normal moves, needs 1",1
+2026-12-27 14:45,KXBTC15M-26DEC271645-45,not watched,not watched,1
+2026-12-27 15:00,KXBTC15M-26DEC271700-00,"gap was 0.5 normal moves, needs 1",not watched,1
+2026-12-27 15:15,KXBTC15M-26DEC271715-15,not watched,"biggest gap $205, needs $300",2
+2026-12-27 15:30,KXBTC15M-26DEC271730-30,"gap was 0.8 normal moves, needs 1","biggest gap $259, needs $300",0
+2026-12-27 15:45,KXBTC15M-26DEC271745-45,"gap was 1.0 normal moves, needs 1","biggest gap $190, needs $300",0
+2026-12-27 16:00,KXBTC15M-26DEC271800-00,"gap was 0.9 normal moves, needs 1","biggest gap $183, needs $300",0
+2026-12-27 16:45,KXBTC15M-26DEC271845-45,"gap was 0.9 normal moves, needs 1","biggest gap $96, needs $300",2
+2026-12-27 17:00,KXBTC15M-26DEC271900-00,not watched,"biggest gap $103, needs $300",1
+2026-12-27 17:15,KXBTC15M-26DEC271915-15,"gap was 0.6 normal moves, needs 1","biggest gap $159, needs $300",1
+2026-12-27 17:30,KXBTC15M-26DEC271930-30,not watched,not watched,1
+2026-12-27 17:45,KXBTC15M-26DEC271945-45,"gap was 0.7 normal moves, needs 1","biggest gap $98, needs $300",1
+2026-12-27 18:00,KXBTC15M-26DEC272000-00,"gap was 0.3 normal moves, needs 1","biggest gap $132, needs $300",0
+2026-12-27 18:15,KXBTC15M-26DEC272015-15,"gap was 0.8 normal moves, needs 1","biggest gap $140, needs $300",0
+2026-12-27 18:30,KXBTC15M-26DEC272030-30,"gap was 0.9 normal moves, needs 1","biggest gap $249, needs $300",0
+2026-12-27 19:15,KXBTC15M-26DEC272115-15,"gap was 0.7 normal moves, needs 1","biggest gap $141, needs $300",0
+2026-12-27 19:30,KXBTC15M-26DEC272130-30,"gap was 0.7 normal moves, needs 1","biggest gap $126, needs $300",0
+2026-12-27 19:45,KXBTC15M-26DEC272145-45,"gap was 0.9 normal moves, needs 1","biggest gap $81, needs $300",0
+2026-12-27 20:00,KXBTC15M-26DEC272200-00,"gap was 0.0 normal moves, needs 1","biggest gap $157, needs $300",0
+2026-12-27 20:15,KXBTC15M-26DEC272215-15,not watched,"biggest gap $63, needs $300",0
+2026-12-27 20:30,KXBTC15M-26DEC272230-30,"gap was 0.5 normal moves, needs 1","biggest gap $69, needs $300",0
+2026-12-27 22:30,KXBTC15M-26DEC280030-30,"gap was 0.5 normal moves, needs 0.5","biggest gap $60, needs $150",0
+2026-12-28 02:15,KXBTC15M-26DEC280415-15,"gap was 0.3 normal moves, needs 0.5","biggest gap $72, needs $150",0
+2026-12-28 02:45,KXBTC15M-26DEC280445-45,"gap was 0.4 normal moves, needs 0.5","biggest gap $67, needs $150",0
+2026-12-28 04:45,KXBTC15M-26DEC280645-45,"gap was 0.5 normal moves, needs 0.5","biggest gap $51, needs $150",0
+2026-12-28 05:15,KXBTC15M-26DEC280715-15,"gap was 0.4 normal moves, needs 0.5","biggest gap $59, needs $150",0
+2026-12-28 06:15,KXBTC15M-26DEC280815-15,"gap was 0.4 normal moves, needs 0.5","biggest gap $53, needs $150",0
+2026-12-28 07:15,KXBTC15M-26DEC280915-15,"gap was 0.2 normal moves, needs 0.5","biggest gap $55, needs $150",0
+2026-12-28 08:45,KXBTC15M-26DEC281045-45,"gap was 0.4 normal moves, needs 0.5","biggest gap $77, needs $150",0
+2026-12-28 10:15,KXBTC15M-26DEC281215-15,"gap was 0.2 normal moves, needs 0.5","biggest gap $40, needs $150",0
+2026-12-28 11:30,KXBTC15M-26DEC281330-30,"gap was 0.4 normal moves, needs 0.5","biggest gap $85, needs $150",0
+2026-12-28 12:15,KXBTC15M-26DEC281415-15,"gap was 0.7 normal moves, needs 0.75","biggest gap $25, needs $225",0
+2026-12-28 12:45,KXBTC15M-26DEC281445-45,"gap was 0.3 normal moves, needs 0.75","biggest gap $26, needs $225",0
+2026-12-28 13:00,KXBTC15M-26DEC281500-00,"gap was 0.5 normal moves, needs 0.75","biggest gap $66, needs $225",0
+2026-12-28 13:15,KXBTC15M-26DEC281515-15,"gap was 0.0 normal moves, needs 0.75","biggest gap $124, needs $225",0
+2026-12-28 13:30,KXBTC15M-26DEC281530-30,"gap was 0.5 normal moves, needs 0.75","biggest gap $96, needs $225",0
+2026-12-28 13:45,KXBTC15M-26DEC281545-45,"gap was 0.0 normal moves, needs 0.75","biggest gap $159, needs $225",0
+2026-12-28 14:00,KXBTC15M-26DEC281600-00,"gap was 0.7 normal moves, needs 0.75","biggest gap $68, needs $225",0
+2026-12-28 14:15,KXBTC15M-26DEC281615-15,daily trade limit,"biggest gap $62, needs $225",0
+2026-12-28 14:30,KXBTC15M-26DEC281630-30,"gap was 0.0 normal moves, needs 0.75",daily trade limit,0
+2026-12-28 14:45,KXBTC15M-26DEC281645-45,"gap was 0.5 normal moves, needs 0.75","biggest gap $88, needs $225",0
+2026-12-28 15:00,KXBTC15M-26DEC281700-00,"gap was 0.0 normal moves, needs 0.75","biggest gap $107, needs $225",0
+2026-12-28 15:15,KXBTC15M-26DEC281715-15,"gap was 0.5 normal moves, needs 0.75","biggest gap $78, needs $225",0
+2026-12-28 15:30,KXBTC15M-26DEC281730-30,"gap was 0.6 normal moves, needs 0.75","biggest gap $123, needs $225",0
+2026-12-28 15:45,KXBTC15M-26DEC281745-45,not watched,"biggest gap $96, needs $300",0
+2026-12-28 16:00,KXBTC15M-26DEC281800-00,not watched,"biggest gap $116, needs $300",0
