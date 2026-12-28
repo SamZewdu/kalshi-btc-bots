@@ -141,7 +141,7 @@ def test_kalshis_exchanges(monkeypatch, tmp_path):
     """Each exchange's answer is read as the middle of its best buy and sell offers, a hole is filled only with its own history, and a restart keeps the lines."""
     from bot import view, feeds
     says = dict(kraken=dict(result=dict(X=dict(a=["102", "1"], b=["100", "1"]))), bitstamp=dict(bid="100", ask="102"), gemini=dict(bid="100", ask="102"), cryptocom=dict(result=dict(data=[dict(b="100", k="102")])),
-                bullish=dict(bestBid="100", bestAsk="102"), lmax=dict(bids=[dict(price="100")], asks=[dict(price="102")]))
+                bullish=dict(bids=[dict(price="100")], asks=[dict(price="102")]), lmax=dict(bids=[dict(price="100")], asks=[dict(price="102")]))
     for k, j in says.items(): monkeypatch.setattr(feeds, "_get", lambda url, j=j, **p: j); assert feeds.source(k) == 101
     asked = []; monkeypatch.setattr(feeds, "source_history", lambda k, a, b: asked.append((k, a, b)) or ([] if k == "lmax" else [[160.0, 99.0]])); monkeypatch.setattr(view, "LINES", tmp_path/"l.json")
     o = dict(ticker="T", target=100, close_ts=1000); m = view.new_market(o); view.add_price(m, "kraken", 101, 250); view.add_price(m, "kraken", 102, 252); view.add_price(m, "lmax", 103, 250)

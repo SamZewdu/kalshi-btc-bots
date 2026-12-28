@@ -25,7 +25,7 @@ SOURCES = {"kraken": ("Kraken", "https://api.kraken.com/0/public/Ticker?pair=XBT
            "bitstamp": ("Bitstamp", "https://www.bitstamp.net/api/v2/ticker/btcusd/", lambda j: _mid(j["bid"], j["ask"])),
            "gemini": ("Gemini", "https://api.gemini.com/v1/pubticker/btcusd", lambda j: _mid(j["bid"], j["ask"])),
            "cryptocom": ("Crypto.com", "https://api.crypto.com/exchange/v1/public/get-tickers?instrument_name=BTC_USD", lambda j: _mid(j["result"]["data"][0]["b"], j["result"]["data"][0]["k"])),
-           "bullish": ("Bullish", "https://api.exchange.bullish.com/trading-api/v1/markets/BTCUSD/tick", lambda j: _mid(j["bestBid"], j["bestAsk"])),
+           "bullish": ("Bullish", "https://api.exchange.bullish.com/trading-api/v1/markets/BTCUSD/orderbook/hybrid?depth=1", lambda j: _mid(j["bids"][0]["price"], j["asks"][0]["price"])),      # not /tick: on 28 Dec 2026 its best offers were often stuck about $150 off
            "lmax": ("LMAX Digital", "https://public-data-api.london-digital.lmax.com/v1/orderbook/btc-usd", lambda j: _mid(j["bids"][0]["price"], j["asks"][0]["price"]))}
 
 def source(key):
