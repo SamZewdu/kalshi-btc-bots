@@ -30,7 +30,6 @@ price:
 
 money:                      # pretend money for now
   dollars_per_trade: 10
-  max_loss_per_day: 50      # stop entering for the day after losing this much
 
 safety:
   max_quote_age_seconds: 5  # skip if Robinhood's price is older than this
@@ -51,7 +50,6 @@ chance_bot:                 # a second pretend bot, built like the one on GitHub
   min_edge_cents: 2         # its chance of winning must beat the cost by this much, after fees
   min_price_cents: 30       # never buys at this price or lower
   dollars_per_trade: 10
-  max_loss_per_day: 50      # stops buying for the day
   max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
 
 dip_bot:                    # Sam's idea: the main bot's pick, bought only after its price drops. It doesn't affect the bots above
@@ -62,7 +60,6 @@ dip_bot:                    # Sam's idea: the main bot's pick, bought only after
 solo_bot:                  # the candidate to run on its own one day: the main rule at Normal, on Coinbase's price. Locked in bot/solo.py so its test stays fair
   enabled: true             # results and pass marks are on the "Solo bot" page in Obsidian
   dollars_per_trade: 10
-  max_loss_per_day: 50      # stops buying for the day
   max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
 
 other_devices:              # opening the live page on another PC, phone or tablet
