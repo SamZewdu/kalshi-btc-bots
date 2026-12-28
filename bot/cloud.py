@@ -1,46 +1,21 @@
 """The bots and their page on an always-on server: python -m bot.cloud
 
-Same bots, same page, still no real orders. What's different from the Mac: the page is reached through Cloudflare, which asks for a sign-in first.
-This checks Cloudflare's signed note on every request, so only OWNER_EMAIL gets in, even if Cloudflare is ever set up wrong.
+Same bots, same page, still no real orders. What's different from the Mac: the page is reached through Tailscale, a private connection between the owner's own devices.
+Nothing is open to the internet. Tailscale says who is asking on every request (and removes that note if a visitor wrote it), and only OWNER_LOGIN gets in.
 It changes nothing in view.py, so new features on the page show up here by themselves."""
-import base64, io, json, os, socket, sys, threading, time, urllib.parse, zipfile, requests
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
+import io, json, os, socket, threading, time, urllib.parse, zipfile
 from . import view
 from .strategy import ROOT
-FILES, HEADER = ROOT/"bot"/"cloud_files", "Cf-Access-Jwt-Assertion"
+FILES, HEADER = ROOT/"bot"/"cloud_files", "Tailscale-User-Login"
 STATIC = {"/icon.png": "image/png", "/app.webmanifest": "application/manifest+json"}
 KEEP = [("data", "*.csv"), ("data", "*.json"), ("vault", "**/*.md"), ("vault", "**/*.svg")]      # what goes in the backup
-SET, _keys, _lock, _seen = {}, dict(at=0, all={}), threading.Lock(), dict(key=None, state=None)
+SET, _lock, _seen = {}, threading.Lock(), dict(key=None, state=None)
 
 def settings(env=os.environ):
-    """SITE_HOST bots.example.com, TEAM_DOMAIN name.cloudflareaccess.com, ACCESS_AUD, OWNER_EMAIL. Without all four it won't start."""
-    out = {k: (env.get(k) or "").strip() for k in ("SITE_HOST", "TEAM_DOMAIN", "ACCESS_AUD", "OWNER_EMAIL")}; missing = [k for k, v in out.items() if not v]
+    """SITE_HOST bots.name.ts.net and OWNER_LOGIN, the owner's Tailscale sign-in. Without both it won't start."""
+    out = {k: (env.get(k) or "").strip().lower() for k in ("SITE_HOST", "OWNER_LOGIN")}; missing = [k for k, v in out.items() if not v]
     if missing: raise SystemExit(f"Missing settings: {', '.join(missing)}")
-    return {**out, "SITE_HOST": out["SITE_HOST"].lower(), "OWNER_EMAIL": out["OWNER_EMAIL"].lower()}
-
-def fetch_keys(): return requests.get(f"https://{SET['TEAM_DOMAIN']}/cdn-cgi/access/certs", timeout=5).json()["keys"]
-
-def key(kid):
-    """Cloudflare's public key with this id. It swaps keys every few weeks, so an unknown id means look again, at most every 30 seconds."""
-    with _lock:
-        if (kid not in _keys["all"] or time.time()-_keys["at"] > 86400) and time.time()-_keys["at"] > 30:
-            _keys["at"] = time.time()
-            try: _keys["all"] = {k["kid"]: k for k in fetch_keys()}
-            except Exception as e: print(f"  sign-in keys: {type(e).__name__}", flush=True)
-        return _keys["all"].get(kid)
-
-def who(token):
-    """The signed-in person's email, or None if the note is missing, fake, expired or meant for another site."""
-    raw = lambda s: base64.urlsafe_b64decode(s+"="*(-len(s) % 4))
-    try:
-        head, body, sign = token.split("."); h, c = json.loads(raw(head)), json.loads(raw(body)); k = key(h["kid"]) if h["alg"] == "RS256" else None
-        if not k: return None
-        rsa.RSAPublicNumbers(*(int.from_bytes(raw(k[x]), "big") for x in "en")).public_key().verify(raw(sign), f"{head}.{body}".encode(), padding.PKCS1v15(), hashes.SHA256())
-        aud, now = c["aud"] if isinstance(c["aud"], list) else [c["aud"]], time.time()
-        return c["email"].lower() if c["iss"] == f"https://{SET['TEAM_DOMAIN']}" and SET["ACCESS_AUD"] in aud and c.get("nbf", 0)-60 <= now < c["exp"] else None
-    except (InvalidSignature, ValueError, KeyError, TypeError, AttributeError): return None
+    return out
 
 def state(make=view.state):
     """All the owner's open devices share one copy of each update."""
@@ -65,13 +40,12 @@ def said(name):
     except OSError: return ""
 
 class Door(view.Handler):
-    """The only way in from the internet, and only the owner gets through it."""
-    email = None
-    def local(self): return self.email is not None
-    look_only = False
+    """The only way in. It listens on this server only, so every request comes through Tailscale."""
+    owner = False
+    def local(self): return self.owner
     def enter(self):
-        email = who(self.headers.get(HEADER) or "") if (self.headers.get("Host") or "").split(":")[0].lower() == SET["SITE_HOST"] else None
-        self.email = email if email == SET["OWNER_EMAIL"] else None; return self.email
+        got, host = self.headers.get_all(HEADER) or [], (self.headers.get("Host") or "").split(":")[0].lower()
+        self.owner = bool(SET) and host == SET["SITE_HOST"] and len(got) == 1 and got[0].strip().lower() == SET["OWNER_LOGIN"]; return self.owner
     def do_POST(self):
         if not self.enter() or urllib.parse.urlparse(self.headers.get("Origin") or "").netloc.lower() != SET["SITE_HOST"]: return self.send_error(403)
         super().do_POST(); _seen["key"] = None

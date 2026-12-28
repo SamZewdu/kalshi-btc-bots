@@ -1,6 +1,6 @@
 <p id="server" class="soft small"></p>
 <script>
-// Signed out? The sign-in page can't open inside a background request, so reload to show it. Also says which version is running.
-const checkIn = async () => { try { const r = await fetch('/me', {redirect: 'manual'}); if (r.type === 'opaqueredirect' || r.status === 403) return location.reload(); const m = await r.json(), p = document.getElementById('server'); p.replaceChildren(`Running on the server${m.version ? ', updated ' + m.version : ''}. `); if (m.failed) p.append(`The last update didn't work, so the one before it is still running (${m.failed}). `); { const a = document.createElement('a'); a.href = '/backup.zip'; a.download = 'bots-backup.zip'; a.textContent = 'Download a backup'; p.append(a) } } catch {} };
+// Says which version is running.
+const checkIn = async () => { try { const r = await fetch('/me'); if (!r.ok) return; const m = await r.json(), p = document.getElementById('server'); p.replaceChildren(`Running on the server${m.version ? ', updated ' + m.version : ''}. `); if (m.failed) p.append(`The last update didn't work, so the one before it is still running (${m.failed}). `); { const a = document.createElement('a'); a.href = '/backup.zip'; a.download = 'bots-backup.zip'; a.textContent = 'Download a backup'; p.append(a) } } catch {} };
 checkIn(); setInterval(checkIn, 60000); document.addEventListener('visibilitychange', () => document.hidden || checkIn());
 </script>

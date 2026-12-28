@@ -2,27 +2,26 @@
 
 Practice bets only. No Kalshi login goes on the server. Only Sam can open the page, from any of Sam's devices.
 
-**How it fits together:** a small DigitalOcean server runs the bots. Cloudflare gives them a web address and asks Sam to sign in with a code sent by email. The server looks at the private GitHub repository every minute, tests any new version, and starts it. If the new one doesn't stay up, the old one comes back.
+**How it fits together:** a small DigitalOcean server runs the bots. Tailscale, a private connection between Sam's own devices, is the only way to reach it: nothing is open to the internet. The server looks at the private GitHub repository every minute, tests any new version, and starts it. If the new one doesn't stay up, the old one comes back.
 
 ## Order of work
 
 1. **Repository (done).** The private repository `SamZewdu/kalshi-bots`. Past bets, real trades and Obsidian pages stay out of it.
-2. **Free price check (Claude).** Run the "Do the prices load from a cloud computer?" workflow on GitHub. It's a hint, not proof, because DigitalOcean's addresses differ.
-3. **Server (Sam).** On DigitalOcean: Create > Droplets, Ubuntu 24.04, a US region, Basic > Regular, 1 GB ($6 a month), weekly backups on (20% more), and this Mac's SSH key.
-4. **Set up the server (Claude).** Copy `deploy/setup.sh` over and run it. The first run prints a key: add it to the repository as a read-only deploy key, then run it again. It stops if Kalshi, Robinhood or Coinbase is blocked. In that case delete the server; it's billed by the second.
-5. **Web address and sign-in (Sam, on Cloudflare).**
-   - Get a web address in Cloudflare, or move one there.
-   - Networking > Tunnels > Create Tunnel. Keep its token for step 6.
-   - Zero Trust > Access controls > Applications > Create new application > Self-hosted and private. Add the address, and a policy that allows only Sam's email. Do this **before** the next line.
-   - Back in the tunnel: Routes > Add route > Published application. Pick the address, with service URL `http://localhost:8080`.
-   - Give Claude the address, the team name and the application's AUD tag (Additional settings). None of these is a secret.
-6. **Connect (Sam).** `ssh -t root@SERVER connect-cloudflare`, then paste the token.
-7. **Switch over.** Sam stops the bots in Terminal with Ctrl+C. Then `bash deploy/move_data.sh SERVER` copies all past bets and starts the bots on the server. Don't start them on the Mac again, or there will be two sets of results.
+2. **Free price check (done).** All prices loaded from a GitHub computer. DigitalOcean's addresses differ, so step 6 checks again.
+3. **Tailscale (Sam).** Make a free account at https://login.tailscale.com/start, then install the app on this Mac and the phone and sign in on both. On the admin site's DNS page, select Enable HTTPS. This puts the server's name (`bots.something.ts.net`) in a public list, but the page still opens only for Sam.
+4. **Server (Sam).** On DigitalOcean: Create > Droplets, a US region, Ubuntu 24.04, Basic > Regular, 1 GB ($6 a month), weekly backups on (20% more), Password sign-in. Sam keeps the password.
+5. **Join them (Sam).** Open the server's Console on the DigitalOcean site and run these two lines. The second prints a link to open and approve.
+   - `curl -fsSL https://tailscale.com/install.sh | sh`
+   - `tailscale up --ssh --hostname=bots`
+   - Then on Tailscale's Machines page, open the menu beside `bots` and choose Disable Key Expiry. Otherwise it disconnects after 180 days.
+6. **Set up the server (Claude, from this Mac).** Copy `deploy/setup.sh` over and run it: `scp deploy/setup.sh root@bots:` then `ssh root@bots bash setup.sh`. No login key is needed on the Mac: Tailscale checks who it is, and may ask Sam to approve in the browser. The first run prints the server's own key: add it to the repository as a read-only deploy key (ask Sam first), then run it again. It stops if Kalshi, Robinhood or Coinbase is blocked. In that case delete the server.
+7. **Switch over.** Sam stops the bots in Terminal with Ctrl+C. Then `bash deploy/move_data.sh bots` copies all past bets and starts the bots on the server. Don't start them on the Mac again, or there will be two sets of results.
 
 ## Afterwards
 
+- **To open the page:** `https://bots.something.ts.net` with Tailscale on. On a phone: Share > Add to Home Screen.
 - **To update the bots or the page:** commit and push to `main`. It's live in a few minutes. The bottom of the page says when it last updated, or why an update was refused.
-- **On a phone:** open the address, then Share > Add to Home Screen.
 - **Obsidian:** the bots write their pages on the server from now on, so the ones on the Mac stop changing. "Download a backup" at the bottom of the page has the latest pages and every bet.
 - **Settings:** `config.yaml` is changed through the repository too.
-- **Logs:** `ssh root@SERVER journalctl -u bots -n 50`
+- **Logs:** `ssh root@bots journalctl -u bots -n 50`
+- **Locked out?** DigitalOcean's Recovery Console still works with the password.
