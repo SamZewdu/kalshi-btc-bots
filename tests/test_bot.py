@@ -31,6 +31,7 @@ def test_limits():
     assert paper.blocked(C, [T(result="lost", pnl="-41")], d) == "daily loss limit"
     assert paper.blocked(C, [T(contracts="60")], d) == "daily loss limit"          # open trades count as at risk
     assert paper.blocked(C, [T(result="won", pnl="1")]*3, d) == "daily trade limit"
+    free = copy.deepcopy(C); del free["money"]["max_trades_per_day"]; assert paper.blocked(free, [T(result="won", pnl="1")]*96, d) is None and paper.blocked(free, [T(result="won", pnl="1")]*96+[T(result="lost", pnl="-140")], d) == "daily loss limit"      # no limit on bets unless config.yaml sets one
 def test_fee(): assert fee(.5) == pytest.approx(.0175)
 def test_skip_reasons():
     s = {}; paper.watch(s, C, 50080, 50000, 10, .7, .3); assert paper.explain(s, C, "main") == "biggest gap $80, needs $100" and paper.explain(s, C, "late") == "not watched"

@@ -25,7 +25,7 @@ def blocked(cfg, rows, today):
     lost = -sum(float(t["pnl"]) for t in x if t["result"])
     at_risk = sum(float(t["contracts"]) * float(t["cost"]) + float(t["fee"]) for t in x if not t["result"])
     if lost + at_risk + m["dollars_per_trade"] > m["max_loss_per_day"]: return "daily loss limit"
-    if len(x) >= m["max_trades_per_day"]: return "daily trade limit"
+    if m.get("max_trades_per_day") and len(x) >= m["max_trades_per_day"]: return "daily trade limit"
 
 def settle_open(rows):
     changed = False
