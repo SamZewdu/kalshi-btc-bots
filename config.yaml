@@ -31,7 +31,6 @@ price:
 money:                      # pretend money for now
   dollars_per_trade: 10
   max_loss_per_day: 50      # stop entering for the day after losing this much
-  max_trades_per_day: 40
 
 safety:
   max_quote_age_seconds: 5  # skip if Robinhood's price is older than this
