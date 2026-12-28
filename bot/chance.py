@@ -9,7 +9,7 @@ MODEL, TRADES, LOOKS, PAGE = ROOT/"bot"/"chance_model.json", ROOT/"data"/"chance
 WAITING = ROOT/"data"/"chance_waiting.json"      # looks at a market that hasn't finished, so a restart doesn't lose them
 COLS = ["ticker","entered","side","btc","target","gap","minutes_left","chance","cost","edge","contracts","fee","result","settled_at","pnl","eager","need"]
 LOOK = ["ticker","at","minutes_left","gap","normal_moves","kalshi","chance","result"]
-DEFAULTS = dict(enabled=False, min_edge_cents=2, min_price_cents=30, dollars_per_trade=10, max_loss_per_day=50, max_drop_from_peak=150)
+DEFAULTS = dict(enabled=False, min_edge_cents=2, min_price_cents=30, dollars_per_trade=10, max_loss_per_day=None, max_drop_from_peak=150)
 SPREAD, MAX_AGE, ENOUGH = .03, 5, 100
 
 def facts(z, left, mid):
@@ -35,7 +35,7 @@ def blocked(o, rows, today):
     if stopped(): return "stopped by the STOP file"
     x = [r for r in rows if ledger.day(r) == today]; lost = -sum(float(r["pnl"]) for r in x if r["result"])
     risk = sum(float(r["contracts"])*float(r["cost"])+float(r["fee"]) for r in x if not r["result"])
-    if lost+risk+o["dollars_per_trade"] > o["max_loss_per_day"]: return "daily loss limit"
+    if o["max_loss_per_day"] and lost+risk+o["dollars_per_trade"] > o["max_loss_per_day"]: return "daily loss limit"
     total = peak = 0
     for r in rows:
         if r["result"]: total += float(r["pnl"]); peak = max(peak, total)

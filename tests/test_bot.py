@@ -32,6 +32,7 @@ def test_limits():
     assert paper.blocked(C, [T(contracts="60")], d) == "daily loss limit"          # open trades count as at risk
     assert paper.blocked(C, [T(result="won", pnl="1")]*3, d) == "daily trade limit"
     free = copy.deepcopy(C); del free["money"]["max_trades_per_day"]; assert paper.blocked(free, [T(result="won", pnl="1")]*96, d) is None and paper.blocked(free, [T(result="won", pnl="1")]*96+[T(result="lost", pnl="-140")], d) == "daily loss limit"      # no limit on bets unless config.yaml sets one
+    del free["money"]["max_loss_per_day"]; assert paper.blocked(free, [T(result="lost", pnl="-400")]*3, d) is None      # and no daily loss stop either
 def test_fee(): assert fee(.5) == pytest.approx(.0175)
 def test_skip_reasons():
     s = {}; paper.watch(s, C, 50080, 50000, 10, .7, .3); assert paper.explain(s, C, "main") == "biggest gap $80, needs $100" and paper.explain(s, C, "late") == "not watched"
@@ -100,7 +101,8 @@ def test_chance_choose():
 def test_chance_limits(tmp_path, monkeypatch):
     from bot import chance, strategy
     monkeypatch.setattr(strategy, "ROOT", tmp_path); d = dt.date.today(); assert chance.blocked(O(), [], d) is None
-    assert chance.blocked(O(), [T(result="lost", pnl="-41")], d) == "daily loss limit" and chance.blocked(O(), [T(contracts="60")], d) == "daily loss limit"
+    capped = O(max_loss_per_day=50); assert chance.blocked(capped, [T(result="lost", pnl="-41")], d) == "daily loss limit" and chance.blocked(capped, [T(contracts="60")], d) == "daily loss limit"
+    assert chance.blocked(O(), [T(result="lost", pnl="-140")], d) is None and chance.blocked(O(), [T(result="lost", pnl="-150")], d) == "dropped too far from its best point"      # no daily stop unless config.yaml sets one
     old = lambda pnl: T(entered="2026-12-01T12:00:00-07:00", result="won", pnl=str(pnl))
     assert chance.blocked(O(), [old(100), old(-149)], d) is None and chance.blocked(O(), [old(100), old(-150)], d) == "dropped too far from its best point"
     (tmp_path/"STOP").touch(); assert chance.blocked(O(), [], d) == "stopped by the STOP file"

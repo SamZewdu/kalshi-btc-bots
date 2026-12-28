@@ -11,7 +11,7 @@ from .strategy import ROOT, fee, load_config
 CSV, PAGE = ROOT/"data"/"solo_trades.csv", ROOT/"vault"/"Solo bot.md"
 COLS = ["ticker", "entered", "rule", "side", "btc", "target", "gap", "minutes_left", "ahead", "trend1", "trend15", "trend60", "contracts", "cost", "multiplier", "fee", "result", "settled_at", "pnl", "eager", "need"]
 RULE = dict(first=11, last=8, ahead=1, most=1/1.2)      # minutes left, normal moves, price per contract (a multiplier above 1.2x)
-DEFAULTS = dict(enabled=False, dollars_per_trade=10, max_loss_per_day=50, max_drop_from_peak=150)
+DEFAULTS = dict(enabled=False, dollars_per_trade=10, max_loss_per_day=None, max_drop_from_peak=150)
 SPREAD, MAX_AGE = .03, 5
 BETS, CENTS = 300, 0      # pass marks: this many finished bets, and the low end of the likely range above this many cents a contract
 CHOICES = [dict(name="Normal", does="Its settings are locked, so every bet tests the same rule.", past="On past markets: 4 to 8 bets a day, made about 2¢ a contract after fees, also in the final exam. Luck could still explain it.")]
@@ -74,7 +74,7 @@ def page(rows):
            f"- **When:** once a minute, with {RULE['first']}, 10, 9 or {RULE['last']} minutes left. One bet per market.", f"- **Side:** the side BTC is on, when Coinbase's price is at least {RULE['ahead']} normal move from the target.", f"- **Price:** under {100*RULE['most']:.1f}¢, so a win pays more than 1.2x.", "- It has no slider. It also writes down BTC's last 1, 15 and 60 minutes at each bet, so later searches can learn from them.", "",
            "## Results", "", "| Finished bets | Won | Needed to break even | Profit |", "|---|---|---|---|", f"| {n} | " + (f"{sum(r['result'] == 'won' for r in done)/n:.1%} | {sum(float(r['cost'])+fee(float(r['cost'])) for r in done)/n:.1%} | {cash(sum(float(r['pnl']) for r in done))} |" if n else "| | |"), "",
            "## Pass marks before real money", "", *[f"- [{'x' if ok else ' '}] {what} ({how})" for ok, what, how in m], "", "**All met.** Real money is now worth talking about, and it's still Sam's decision." if all(x[0] for x in m) else "Not ready. All four have to be ticked first, on new markets only.", "",
-           f"It stops for the day before it can lose more than ${o['max_loss_per_day']:g}, and stops for good if it falls ${o['max_drop_from_peak']:g} below its best point.", "", "## Latest bets", "", "| Time | Side | Minutes left | Gap | Price | Result | Profit |", "|---|---|---|---|---|---|---|"]
+           (f"It stops for the day before it can lose more than ${o['max_loss_per_day']:g}, and" if o["max_loss_per_day"] else "It has no daily loss stop, the same as in its tests on past markets. It")+f" stops for good if it falls ${o['max_drop_from_peak']:g} below its best point.", "", "## Latest bets", "", "| Time | Side | Minutes left | Gap | Price | Result | Profit |", "|---|---|---|---|---|---|---|"]
     for r in rows[::-1][:40]: g = float(r["gap"]); out.append(f"| {r['entered'][5:16].replace('T', ' ')} | {r['side']} | {float(r['minutes_left']):.0f} | {'-' if g < 0 else '+'}${abs(g):.0f} | {100*float(r['cost']):.1f}¢ | {r['result'] or 'open'} | {cash(float(r['pnl'])) if r['result'] else ''} |")
     PAGE.parent.mkdir(exist_ok=True); PAGE.write_text("\n".join(out)+"\n")
 
