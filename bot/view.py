@@ -170,11 +170,18 @@ def new_market(o):
              average=[], middle=[], minutes=[], mids=[], tape=[], tape_id=0, events=[], ai=None, ai_line=[], ai_seen=[math.ceil(r["minutes_left"]) for r in ai.waiting()["looks"] if r["ticker"] == o["ticker"]])
     try: old = json.loads(LINES.read_text())
     except (OSError, ValueError): old = {}
+    if old.get("ticker") and old["ticker"] != m["ticker"]: keep_prices(old)
     if old.get("ticker") == m["ticker"]: m.update(path=old["path"], coinbase=old["coinbase"], sources={k: old["sources"].get(k, []) for k in feeds.SOURCES}, events=old.get("events", []), ai_line=old.get("ai_line", []))
     return m
 
+def keep_prices(old):
+    """Every finished market's price lines stay in data/prices, one small file each, so later tests can use all seven exchanges, Robinhood and Kalshi's line. python: json.load(gzip.open(file))"""
+    try:
+        p = LINES.parent/"prices"/f"{old['ticker']}.json.gz"; p.parent.mkdir(exist_ok=True); tmp = p.with_suffix(".tmp"); tmp.write_bytes(gzip.compress(json.dumps(old).encode())); tmp.replace(p)
+    except OSError as e: print(f"  couldn't save the past market's prices: {e}", flush=True)
+
 def keep_lines(m):
-    tmp = LINES.with_suffix(".tmp"); tmp.write_text(json.dumps({k: m[k] for k in ("ticker", "path", "coinbase", "sources", "events", "ai_line")})); tmp.replace(LINES)
+    tmp = LINES.with_suffix(".tmp"); tmp.write_text(json.dumps({k: m[k] for k in ("ticker", "target", "close", "path", "coinbase", "sources", "kalshi", "events", "ai_line")})); tmp.replace(LINES)
 
 def follow():
     """Follows the open market from start to end, so both lines are there when you open the page. Faster while a page is open."""
@@ -184,6 +191,7 @@ def follow():
         try:
             now = time.time()
             if not m or now >= m["close"]:
+                if m: keep_lines(m)      # its last few seconds too
                 o = feeds.open_market(); _live["signals"] = {}
                 m = _live["market"] = new_market(o) if o else None
             if m:

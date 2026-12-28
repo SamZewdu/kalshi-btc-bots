@@ -270,6 +270,11 @@ def test_ai_only_uses_learning_that_helps():
     from bot import ai
     rows = ai_rows(30, lambda f: f["q"]); [r.update(learned=1-r["chance"] if abs(r["chance"]-.5) > .01 else r["chance"]) for r in rows]; flip = ai.learn(rows); better = [dict(r, learned=float(r["result"] == "yes")) for r in rows]
     assert ai.learn(better)["use"] == "learned" and ai.learn([dict(r, learned=1-float(r["result"] == "yes")) for r in rows])["use"] == "starting" and ai.learn([])["use"] == "starting"
+def test_finished_markets_keep_their_prices(tmp_path, monkeypatch):
+    from bot import view; import gzip, json
+    monkeypatch.setattr(view, "LINES", tmp_path/"l.json"); o = dict(ticker="A", target=100, close_ts=1000); m = view.new_market(o); m["sources"]["kraken"] = [[250, 101]]; m["kalshi"] = [[250, 100.5]]; view.keep_lines(m)
+    view.new_market(o); assert not (tmp_path/"prices").exists()      # a restart in the same market isn't the end of it
+    view.new_market(dict(o, ticker="B")); x = json.load(gzip.open(tmp_path/"prices"/"A.json.gz")); assert x["sources"]["kraken"] == [[250, 101]] and x["kalshi"] == [[250, 100.5]] and (x["target"], x["close"]) == (100, 1000)
 def test_average_of_the_exchanges():
     from bot import view
     line = lambda v: [[100, v], [110, v+10]]; m = dict(close=1000, coinbase=line(100), sources=dict(a=line(101), b=line(102), c=line(103), d=line(154))); mean, mid = view.average(m, 110); assert mean[0] == [100, 112.0] and mean[-1] == [110, 122.0] and mid[-1][1] == 112
