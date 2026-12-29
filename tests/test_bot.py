@@ -415,7 +415,7 @@ def real(monkeypatch):
     k = Fake(); monkeypatch.setattr(rm, "_s", k); monkeypatch.setattr(rm.sys, "platform", "darwin"); monkeypatch.setattr(rm, "stopped", lambda: False); c = load_config(); c["main_rule"]["min_multiplier"] = 1.2
     c["real_money"] = dict(dollars_per_bet=10, max_loss_per_day=25, max_worse_cents=1, most_eager="Normal"); k.cfg = c; monkeypatch.setattr(rm, "load_config", lambda: c); k.rm = rm
     monkeypatch.setattr(feeds, "_get", lambda url, **p: dict(series=dict(exchange_index=2))); monkeypatch.setattr(feeds, "result", lambda t: (None, None))
-    k.on = {"/portfolio/balance": (200, dict(balance_dollars="80.00", balance_breakdown=[dict(exchange_index=0, balance="30.00"), dict(exchange_index=2, balance="50.00")])), "/portfolio/positions": (200, dict(market_positions=[])),
+    k.on = {"/portfolio/balance": (200, dict(balance_dollars="80.00", portfolio_value_dollars="20.00", balance_breakdown=[dict(exchange_index=0, balance="30.00"), dict(exchange_index=2, balance="50.00")])), "/portfolio/positions": (200, dict(market_positions=[])),
             ORDERS: lambda o: (201, dict(order_id="O1", fill_count=o["count"], remaining_count="0.00"))}
     rm.make_key(); rm.connect("1A2b3c4d-0000-4000-8000-000000000000"); assert not rm.is_on(); rm.switch(True); return k
 def main_bet(ticker="KXBTC15M-26DEC282145-45", side="up", cost=.8, rule="main", eager="Normal", ago=0): return dict(ticker=ticker, entered=(dt.datetime.now().astimezone()-dt.timedelta(seconds=ago)).isoformat(timespec="seconds"), rule=rule, side=side, cost=cost, eager=eager)
@@ -429,7 +429,7 @@ def test_real_bet_from_start_to_end(real, monkeypatch):
     rm = real.rm; r = rm.copy("solo", main_bet(side="down")); assert r["status"] == "filled" and len(real.sent) == 1 and rm.copy("solo", main_bet(side="down")) is None and len(real.sent) == 1
     real.on["/portfolio/fills"] = (200, dict(fills=[dict(order_id="O1", count_fp="10.00", yes_price_dollars="0.2000", no_price_dollars="0.8000", fee_cost="0.112"), dict(order_id="O1", count_fp="2.34", yes_price_dollars="0.1900", no_price_dollars="0.8100", fee_cost="0.026"), dict(order_id="mine", count_fp="99", yes_price_dollars=".5", no_price_dollars=".5", fee_cost="1")]))
     rm.look(); b, = rm.bets(); assert b["confirmed"] and float(b["cost"]) == pytest.approx(.8019, abs=1e-4) and float(b["fee"]) == pytest.approx(.138)
-    monkeypatch.setattr(feeds, "result", lambda t: ("yes", 1)); rm.look(); s = rm.state(); assert s["today"] == s["profit"] == -10.03 and s["finished"] == 1 and s["money"] == (80, 50)
+    monkeypatch.setattr(feeds, "result", lambda t: ("yes", 1)); rm.look(); s = rm.state(); assert s["today"] == s["profit"] == -10.03 and s["finished"] == 1 and s["money"] == (80, 50, 100)
 def test_real_lost_answers_are_never_sent_again(real):
     import requests
     rm = real.rm; real.on[ORDERS] = requests.ReadTimeout(); assert rm.copy("solo", main_bet())["status"] == "sending" and rm.copy("solo", main_bet()) is None and len(real.sent) == 1
@@ -462,7 +462,7 @@ def test_real_only_in_the_right_place(real, monkeypatch, tmp_path):
     rm = real.rm; assert rm.ROOT not in rm.Path.home().joinpath(".kalshi-bots").parents and oct(os.stat(rm.DIR/"kalshi.key").st_mode)[-3:] == "600" and "PRIVATE" not in str(rm.state())
     monkeypatch.setattr(rm, "ROOT", tmp_path); assert not rm.is_on(); monkeypatch.undo()
 def test_real_switch_needs_money_and_a_good_key(real):
-    rm = real.rm; assert rm.press(dict(do="off"))["on"] is False; real.on["/portfolio/balance"] = (200, dict(balance_dollars="80", balance_breakdown=[dict(exchange_index=0, balance="80")])); assert "crypto part" in rm.press(dict(do="on"))["error"] and not rm.is_on()
+    rm = real.rm; assert rm.press(dict(do="off"))["on"] is False; real.on["/portfolio/balance"] = (200, dict(balance_dollars="80", portfolio_value_dollars="0", balance_breakdown=[dict(exchange_index=0, balance="80")])); assert "crypto part" in rm.press(dict(do="on"))["error"] and not rm.is_on()
     real.on["/portfolio/balance"] = (401, dict(error=dict(code="authentication_error", details="NOT_FOUND"))); assert "Key ID" in rm.press(dict(do="connect", key_id="99999999-0000-4000-8000-000000000000"))["error"] and rm._load("account.json")["key_id"].startswith("1a2b")
 def test_real_follows_a_bot_and_never_disturbs_it(real, monkeypatch):
     import threading
@@ -486,16 +486,34 @@ def test_real_follows_only_the_chosen_bot(real, monkeypatch):
 def test_real_never_pays_more_than_the_bots_rule(real):
     rm = real.rm; o = rm.settings(real.cfg); p = lambda bot, rule, cost: float(rm.best_offer(cost, rule, real.cfg, o, bot))
     assert p("solo", "solo", .83) == .83 and p("coinbase", "main", .83) == .83 and p("late98", "late", .978) == .98 and p("chance", "chance", .9) == .91 and p("predict", "predict", .4) == .41 and p("dip", "main", .7) == .71
-def test_real_amount_from_the_page(real):
-    rm = real.rm; set_ = lambda v: rm.press(dict(do="amount", dollars=v)); assert rm.state()["stake"] == 10 and set_(7.5)["stake"] == 7.5 and rm.state()["on"]
-    rm.copy("solo", main_bet()); assert real.sent[0]["count"] == "9.25"      # $7.50 at 81 cents
-    for bad in (24, 25, 0, .5, -3, 7.555, "9", None, True, float("nan"), float("inf")): assert "error" in set_(bad) and rm.state()["stake"] == 7.5
-    assert set_(23)["stake"] == 23 and rm.over_limit([], rm.settings(real.cfg), 23*1.07) is None
+def balance(real, cash, open_=0): real.on["/portfolio/balance"] = (200, dict(balance_dollars=str(cash), portfolio_value_dollars=str(open_), balance_breakdown=[dict(exchange_index=2, balance=str(cash))]))
+def test_real_dollars_stay_until_percentages_are_saved(real):
+    rm = real.rm; s = rm.state(); assert (s["stake"], s["stop"], s["percent"]) == (10, 25, None); (rm.DIR/"amount.json").write_text('{"dollars": 5}'); s = rm.state(); assert (s["stake"], s["stop"], s["percent"]) == (5, 25, None) and s["on"]
+    rm.copy("solo", main_bet()); assert real.sent[0]["count"] == "6.17"; assert "error" in rm.press(dict(do="amount", dollars=9)) and rm.state()["stake"] == 5
+def test_real_percentages_from_the_page(real):
+    rm = real.rm; set_ = lambda b, s: rm.press(dict(do="percent", bet=b, stop=s)); s = set_(10, 30); assert (s["stake"], s["stop"], s["percent"], s["on"]) == (10, 30, (10, 30), True)      # $80 ready and $20 in open bets
+    balance(real, 12.3456); rm.refresh(); s = rm.state(); assert (s["stake"], s["stop"]) == (1.23, 30)      # the bet follows the portfolio, the stop stays for the day
+    rm.copy("solo", main_bet()); assert real.sent[0]["count"] == "1.51"      # $1.23 at 81 cents
+    for bad in ((30, 30), (28.1, 30), (0, 30), (10, 0), (10, 101), (-1, 30), (1.25, 30), ("5", 30), (None, 30), (True, 30), (float("nan"), 30), (5, float("inf"))): assert "error" in set_(*bad) and rm.percents() == (10, 30)
+    real.on["/portfolio/balance"] = (500, {}); assert "Nothing was changed" in set_(5, 20)["error"] and rm.percents() == (10, 30)
     (rm.DIR/"amount.json").write_text("{"); assert "amount" in rm.state()["trouble"]
     with pytest.raises(ValueError): rm.copy("solo", main_bet("B"))
-    assert len(real.sent) == 1 and set_(5)["stake"] == 5
+    assert len(real.sent) == 1
+def test_real_percent_stop_does_not_move_during_the_day(real):
+    rm = real.rm; balance(real, 100); rm.press(dict(do="percent", bet=10, stop=25))
+    for n, cash in enumerate((89.9, 80.9)): rm.copy("solo", main_bet(f"L{n}")); balance(real, cash); rm.refresh(); assert rm.state()["stop"] == 25; rm._change(real.sent[-1]["client_order_id"], result="lost", confirmed="yes", pnl=["-10.1", "-9"][n]); assert rm.state()["stop"] == 25
+    assert "past $25" in rm.copy("solo", main_bet("L2"))["why"] and len(real.sent) == 2
+    assert rm.press(dict(do="percent", bet=10, stop=25))["stop"] == 25 and rm.state()["held"]      # saving again doesn't forget today's losses
+    balance(real, 180.9); assert rm.press(dict(do="percent", bet=10, stop=25))["stop"] == 50      # a $100 deposit counts once it is saved again
+    (rm.DIR/"day.json").write_text('{"day": "2020-01-01", "worth": 9999}'); assert rm.state()["stop"] == 50
+def test_real_percentages_need_a_known_balance(real):
+    rm = real.rm; rm.press(dict(do="percent", bet=10, stop=30)); rm._now["at"] -= 300; assert "isn't known" in rm.state()["trouble"] and rm.state()["percent"] == (10, 30)
+    with pytest.raises(ValueError): rm.copy("solo", main_bet())
+    assert rm.press(dict(do="on"))["on"] and rm.state()["stake"] == 10; balance(real, .05); rm.refresh()
+    with pytest.raises(ValueError): rm.copy("solo", main_bet())
+    assert not real.sent
 def test_real_check_button(real):
-    rm = real.rm; assert rm.press(dict(do="check"))["money"] == (80, 50); real.on["/portfolio/balance"] = (401, dict(error=dict(code="authentication_error", details="NOT_FOUND"))); s = rm.press(dict(do="check")); assert s["money"] is None and "key" in s["trouble"] and not real.sent
+    rm = real.rm; assert rm.press(dict(do="check"))["money"] == (80, 50, 100); real.on["/portfolio/balance"] = (401, dict(error=dict(code="authentication_error", details="NOT_FOUND"))); s = rm.press(dict(do="check")); assert s["money"] is None and "key" in s["trouble"] and not real.sent
 
 # ---- the positive EV bot
 def ev_world(tmp_path, monkeypatch, left=10):

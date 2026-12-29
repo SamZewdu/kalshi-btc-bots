@@ -5,7 +5,8 @@ Everything about the account lives in ~/.kalshi-bots, outside the project, so no
     kalshi.key    the private key, made on this Mac and never shown. Kalshi only gets the public half
     account.json  the key's id at Kalshi, and the one project folder that may bet. A test copy of the project can't
     switch.json   on or off. Missing means off
-    amount.json   dollars a bet, once the owner changed it on the page. Missing means dollars_per_bet in config.yaml
+    amount.json   the size of a bet and the daily loss stop, as percentages of the Kalshi portfolio, once the owner set them on the page. Missing means the dollars in config.yaml
+    day.json      what the portfolio was worth when today began, so the daily stop stays the same all day
     follow.json   which bot it copies. Missing means the Solo bot
     bets.csv      every real bet, written down BEFORE it is sent
 An order is sent once and never again. If the answer gets lost, watch() asks Kalshi what happened. It can only buy, never sell, so it can't close the owner's own bets."""
@@ -22,18 +23,45 @@ SITE, API = "https://api.elections.kalshi.com", "/trade-api/v2"
 COLS = ["id", "bot", "ticker", "entered", "rule", "side", "bot_cost", "limit", "asked", "status", "why", "order_id", "contracts", "cost", "fee", "confirmed", "result", "settled_at", "pnl"]
 # status: sending (sent, or about to be, and the answer isn't known yet), filled, nothing (nobody sold at our price), refused, skipped, lost (never reached Kalshi)
 DEFAULTS = dict(max_worse_cents=1, most_eager="Normal", max_loss_total=None)
-FRESH, GIVE_UP, DEAREST = 5, 120, Decimal(".99")      # seconds a bet stays worth copying; seconds before a missing order counts as never placed; never offers more than this
+FRESH, GIVE_UP, STALE, DEAREST = 5, 120, 180, Decimal(".99")      # seconds a bet stays worth copying; seconds before a missing order counts as never placed; seconds a balance is good enough to size a bet; never offers more than this
 BOTS, FIRST = ("solo", "main", "chance", "coinbase", "late98", "middle", "dip", "predict"), "solo"      # the ones it can follow. The limit test only guesses whether its offers would fill, so it isn't one
 MOVE_MONEY = "https://kalshi.com/account/exchange-indexes"
 _s, _lock, _now = requests.Session(), threading.RLock(), dict(money=None, trouble="", at=0)
 
 # ---- settings, files and the switch
 def settings(cfg):
-    """The real_money part of config.yaml, with the amount chosen on the page. Anything missing or odd means no bets, never a guess."""
+    """The real_money part of config.yaml, with the percentages chosen on the page turned into dollars. Anything missing or odd means no bets, never a guess."""
     if not (DIR/"amount.json").exists(): return _checked(cfg)
-    dollars = _load("amount.json").get("dollars")
-    if type(dollars) not in (int, float): raise ValueError("the bet amount couldn't be read. Set it again on the page")
-    return _checked(dict(cfg, real_money=dict(cfg.get("real_money") or {}, dollars_per_bet=dollars)))
+    p, new = percents(), {}
+    if p:
+        if not _now["money"] or time.time()-_now["at"] > STALE: raise ValueError("your Kalshi balance isn't known right now, so the percentages can't be turned into dollars")
+        new = dict(dollars_per_bet=_cents(_now["money"][2]*p[0]/100), max_loss_per_day=_cents(day_start()*p[1]/100))
+        if new["dollars_per_bet"] < .01: raise ValueError(f"{p[0]:g}% of your portfolio is less than a cent")
+    else:      # an amount in dollars, saved before the page had percentages
+        new = dict(dollars_per_bet=_load("amount.json").get("dollars"))
+        if type(new["dollars_per_bet"]) not in (int, float): raise ValueError("the bet amount couldn't be read. Set it again on the page")
+    return _checked(dict(cfg, real_money=dict(cfg.get("real_money") or {}, **new)))
+
+def _cents(x): return int(x*100+1e-6)/100      # rounds down
+
+def percents():
+    """(a bet, the daily loss stop) in percent, or None while they are still in dollars."""
+    j = _load("amount.json"); p = j.get("bet_percent"), j.get("stop_percent")
+    return p if all(type(v) in (int, float) and 0 < v <= 100 for v in p) else None
+
+def _today(rows):
+    today = dt.datetime.now().astimezone().date(); return [r for r in rows if ledger.day(r) == today]
+
+def _before_today():
+    """The portfolio without today's finished real bets: what it was worth when the day began, apart from the owner's own bets and deposits since."""
+    return round(_now["money"][2]-sum(float(r["pnl"]) for r in _today(bets()) if r["result"]), 2)
+
+def day_start(again=False):
+    """Worked out once a day and then kept, so neither open bets nor results move the stop. Saving new percentages works it out again, which takes in a deposit but never forgets today's losses."""
+    with _lock:
+        today, d = dt.datetime.now().astimezone().date().isoformat(), _load("day.json")
+        if again or d.get("day") != today or type(d.get("worth")) not in (int, float): d = dict(day=today, worth=_before_today()); _save("day.json", json.dumps(d))
+        return d["worth"]
 
 def _checked(cfg):
     o = {**DEFAULTS, **(cfg.get("real_money") or {})}; number = lambda v: type(v) in (int, float) and 0 < v < float("inf")
@@ -149,7 +177,7 @@ def lost(rows):
     return sum(-float(r["pnl"]) if r["result"] else at_stake(r) for r in rows if r["status"] in ("filled", "sending"))
 
 def over_limit(rows, o, next_bet):
-    today = dt.datetime.now().astimezone().date(); day = lost([r for r in rows if ledger.day(r) == today])
+    day = lost(_today(rows))
     if day+next_bet > o["max_loss_per_day"]+1e-9: return f"another bet could take today's loss past ${o['max_loss_per_day']:g}"
     if o["max_loss_total"] and lost(rows)+next_bet > o["max_loss_total"]+1e-9: return f"another bet could take the total loss past ${o['max_loss_total']:g}"
 
@@ -171,7 +199,7 @@ def copy(bot, t):
     with _alone():
         rows = bets()
         if any(r["ticker"] == t["ticker"] for r in rows): return None
-        why = why or over_limit(rows, o, n*float(limit)+n*fee(float(limit))) or ("the STOP file is on" if stopped() else "it was switched off" if not is_on() else "you chose another bot" if following() != bot else "it took too long to get ready" if late() else None)
+        why = why or (None if n else "the amount is too small to buy anything") or over_limit(rows, o, n*float(limit)+n*fee(float(limit))) or ("the STOP file is on" if stopped() else "it was switched off" if not is_on() else "you chose another bot" if following() != bot else "it took too long to get ready" if late() else None)
         if why: row.update(status="skipped", why=why)
         _write(rows+[row])
     if not why:
@@ -208,9 +236,13 @@ def sort_out(r):
         if res in ("yes", "no"): ledger.settle(r, res); _change(r["id"], result=r["result"], pnl=r["pnl"], settled_at=val); print(f"  REAL BET {r['ticker']} {r['result']} ${r['pnl']:+.2f}", flush=True)
 
 def money():
-    """(all the money ready to bet, the part of it that crypto bets can use). Kalshi keeps those apart, and only its own app and website move money across by themselves."""
+    """(all the money ready to bet, the part of it that crypto bets can use, the whole portfolio: that money plus what open bets are worth now). Kalshi keeps those apart, and only its own app and website move money across by themselves."""
     part = feeds._get(f"{feeds.KALSHI}/series/KXBTC15M")["series"].get("exchange_index", 0); j = _ask("/portfolio/balance")
-    return float(j["balance_dollars"]), sum(float(b["balance"]) for b in j.get("balance_breakdown") or [] if b["exchange_index"] == part)
+    cash = float(j["balance_dollars"]); return cash, sum(float(b["balance"]) for b in j.get("balance_breakdown") or [] if b["exchange_index"] == part), cash+float(j["portfolio_value_dollars"])
+
+def refresh():
+    _now.update(money=money(), trouble="", at=time.time())
+    if percents(): day_start()
 
 def look():
     """One round of checking. Each part fails on its own."""
@@ -220,7 +252,7 @@ def look():
             try: sort_out(r)
             except Exception as e: print(f"  real bets: couldn't check {r['ticker']}: {type(e).__name__}: {e}", flush=True)
     if time.time()-_now["at"] > 60:
-        try: _now.update(money=money(), trouble="")
+        try: refresh()
         except Exception as e: _now.update(money=None, trouble=f"Kalshi: {e}" if isinstance(e, Refused) else "Kalshi isn't answering")
         _now["at"] = time.time()
 
@@ -249,30 +281,33 @@ def connect(key_id):
     except ValueError: raise ValueError("That doesn't look like a Key ID. It's a long code with dashes, like 1a2b3c4d-…")
     if not public(): raise ValueError("Make the key first")
     old = _load("account.json"); _save("switch.json", json.dumps(dict(on=False))); _save("account.json", json.dumps(dict(key_id=key_id, folder=str(ROOT.resolve()))))
-    try: _now.update(money=money(), trouble="", at=time.time())
+    try: refresh()
     except Exception as e: _save("account.json", json.dumps(old)); raise ValueError(f"Couldn't connect: {e if isinstance(e, Refused) else 'Kalshi is not answering'}")
 
 def switch(on):
     if on is not True: return _save("switch.json", json.dumps(dict(on=False)))
-    o = settings(load_config())
     if not connected(): raise ValueError("Connect your Kalshi account first")
-    try: _now.update(money=money(), trouble="", at=time.time())
+    try: refresh()
     except Exception as e: raise ValueError(f"Couldn't switch on: {e if isinstance(e, Refused) else 'Kalshi is not answering'}")
+    o = settings(load_config())
     if _now["money"][1] < o["dollars_per_bet"]: raise ValueError(f"The crypto part of your Kalshi account has ${_now['money'][1]:.2f}. Move at least ${o['dollars_per_bet']:g} there first, at {MOVE_MONEY}")
     _save("switch.json", json.dumps(dict(on=True, since=time.time())))
 
-def biggest(o): return int(min(o["max_loss_per_day"], o["max_loss_total"] or float("inf"))/(1+FEE_RATE))      # whole dollars that fit under the loss stop together with the highest fee
-
-def set_amount(dollars):
-    if type(dollars) not in (int, float) or not 1 <= dollars < 1e6 or abs(dollars*100-round(dollars*100)) > 1e-6: raise ValueError("The amount has to be at least $1, in dollars and cents")
-    cfg = load_config(); o = _checked(dict(cfg, real_money=dict(cfg.get("real_money") or {}, dollars_per_bet=1))); most = biggest(o)
-    if dollars > most: raise ValueError(f"The most is ${most}. A bet and its fee have to fit under your ${o['max_loss_per_day']:g} loss stop, or it could never be placed")
-    _save("amount.json", json.dumps(dict(dollars=dollars)))
+def set_percents(bet, stop):
+    """Both together, so there is never a moment with a new bet size and an old stop."""
+    good = lambda v: type(v) in (int, float) and .1 <= v <= 100 and abs(v*10-round(v*10)) < 1e-6
+    if not good(bet) or not good(stop): raise ValueError("Both have to be percentages from 0.1 to 100, with at most one decimal")
+    most = int(stop/(1+FEE_RATE)*10)/10      # a bet has to fit under the loss stop together with the highest fee
+    if bet > most: raise ValueError(f"With a {stop:g}% loss stop, the most a bet can be is {most:g}%. A bigger one could never be placed")
+    if not connected(): raise ValueError("Connect your Kalshi account first")
+    try: refresh()
+    except Exception as e: raise ValueError(f"Nothing was changed: {e if isinstance(e, Refused) else 'Kalshi is not answering'}")
+    day_start(again=True); _save("amount.json", json.dumps(dict(bet_percent=bet, stop_percent=stop)))
 
 def check():
     """Asks Kalshi for the balance right now. Places nothing."""
     if not connected(): raise ValueError("No account is connected yet")
-    try: _now.update(money=money(), trouble="", at=time.time())
+    try: refresh()
     except Exception as e: _now.update(money=None, trouble=f"Kalshi: {e}" if isinstance(e, Refused) else "Kalshi isn't answering", at=time.time())
 
 def press(j):
@@ -282,7 +317,7 @@ def press(j):
         if do == "key": make_key()
         elif do == "connect": connect(j.get("key_id"))
         elif do == "check": check()
-        elif do == "amount": set_amount(j.get("dollars")); print(f"  REAL BETS are now ${j['dollars']:g} each", flush=True)
+        elif do == "percent": set_percents(j.get("bet"), j.get("stop")); print(f"  REAL BETS are now {j['bet']:g}% of the portfolio each, with a daily loss stop at {j['stop']:g}%", flush=True)
         elif do == "follow":
             if j.get("bot") not in BOTS: raise ValueError("It can't follow that bot")
             _save("follow.json", json.dumps(dict(bot=j["bot"]))); print(f"  REAL BETS now follow {j['bot']}", flush=True)
@@ -293,10 +328,10 @@ def press(j):
 
 def state():
     """What the page shows. The private key is never part of it."""
-    out = dict(possible=sys.platform == "darwin", connected=connected(), on=is_on(), follows=following(), choices=BOTS, public=public(), money=_now["money"], checked=_now["at"], trouble=_now["trouble"], where=MOVE_MONEY)
-    try: o = settings(load_config()); out.update(stake=o["dollars_per_bet"], biggest=biggest(o), stop=o["max_loss_per_day"], total=o["max_loss_total"], worse=o["max_worse_cents"], most=o["most_eager"])
+    out = dict(possible=sys.platform == "darwin", connected=connected(), on=is_on(), follows=following(), choices=BOTS, public=public(), money=_now["money"], checked=_now["at"], trouble=_now["trouble"], where=MOVE_MONEY, percent=percents(), from_now=_before_today() if _now["money"] else None)
+    try: o = settings(load_config()); out.update(stake=o["dollars_per_bet"], stop=o["max_loss_per_day"], total=o["max_loss_total"], worse=o["max_worse_cents"], most=o["most_eager"])
     except Exception as e: out["trouble"] = f"Real bets are blocked: {e}"; o = None
-    rows = bets(); today = dt.datetime.now().astimezone().date(); done = [r for r in rows if r["result"]]; sure = [r for r in rows if r["confirmed"]]; f = lambda v: float(v) if v not in ("", None) else None
+    rows = bets(); done = [r for r in rows if r["result"]]; sure = [r for r in rows if r["confirmed"]]; f = lambda v: float(v) if v not in ("", None) else None
     if o and out["on"]: out["held"] = over_limit(rows, o, o["dollars_per_bet"]*1.04) or ""
-    return dict(out, today=round(sum(float(r["pnl"]) for r in done if ledger.day(r) == today), 2), profit=round(sum(float(r["pnl"]) for r in done), 2), finished=len(done), won=sum(r["result"] == "won" for r in done),
+    return dict(out, today=round(sum(float(r["pnl"]) for r in _today(done)), 2), profit=round(sum(float(r["pnl"]) for r in done), 2), finished=len(done), won=sum(r["result"] == "won" for r in done),
                 worse_by=round(100*sum(float(r["cost"])-float(r["bot_cost"]) for r in sure)/len(sure), 2) if sure else None, bets=[dict(bot=r["bot"], ticker=r["ticker"], at=feeds.iso(r["entered"]), side=r["side"], status=r["status"], why=r["why"], offered=f(r["bot_cost"]), cost=f(r["cost"]), contracts=f(r["contracts"]), fee=f(r["fee"]), confirmed=bool(r["confirmed"]), result=r["result"], pnl=f(r["pnl"])) for r in rows[::-1][:20]])

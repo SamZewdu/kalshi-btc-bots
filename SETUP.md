@@ -25,7 +25,8 @@ git fetch origin bets-backup && mkdir -p restored && git archive FETCH_HEAD | ta
 `bot/real_money.py` copies the bets of one bot, chosen on the page's Real tab, to Sam's own Kalshi account. It is off until Sam connects the account and switches it on there. It runs on the Mac only, never on the server.
 
 - **The key** and the list of real bets are in `~/.kalshi-bots`, outside this folder, so they are never copied to GitHub or into a backup. Kalshi only has the public half. To cut the bots off completely, delete the key on Kalshi's website.
-- **Settings** are under `real_money` in `config.yaml`: dollars a bet, the daily loss stop, how much worse a price it accepts.
+- **Bet size and daily loss stop** are percentages of the Kalshi portfolio (balance plus open bets), set on the Real tab. The bet follows the portfolio as it is now. The stop follows what it was when the day began, so it doesn't move during the day. Until both are saved there, the dollars under `real_money` in `config.yaml` count.
+- **Other settings** are under `real_money` in `config.yaml`, such as how much worse a price it accepts.
 - **Stop:** Switch off on the Real tab, or a file named `STOP` in this folder, which stops every bot. Bets already placed stay open until their market closes.
 - **Money for crypto:** Kalshi keeps it apart from the rest of the balance, and bets through a key can't move it: https://kalshi.com/account/exchange-indexes
 - **A lost answer** is looked up at Kalshi, never sent again. Only the project folder that connected can bet, so a test copy can't.
