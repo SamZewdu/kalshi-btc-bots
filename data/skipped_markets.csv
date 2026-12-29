@@ -116,3 +116,5 @@ closed,ticker,main,late,failed_checks
 2026-12-28 18:30,KXBTC15M-26DEC282030-30,"gap was 0.8 normal moves, needs 1","biggest gap $144, needs $300",0
 2026-12-28 18:45,KXBTC15M-26DEC282045-45,not watched,"biggest gap $60, needs $300",0
 2026-12-28 19:00,KXBTC15M-26DEC282100-00,"gap was 0.6 normal moves, needs 1","biggest gap $30, needs $300",0
+2026-12-28 19:15,KXBTC15M-26DEC282115-15,"gap was 0.0 normal moves, needs 1","biggest gap $295, needs $300",0
+2026-12-28 20:00,KXBTC15M-26DEC282200-00,"gap was 0.8 normal moves, needs 1","biggest gap $160, needs $300",0
