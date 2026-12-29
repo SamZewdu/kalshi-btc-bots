@@ -85,6 +85,7 @@ def run(minutes=None):
     from . import chance; chance.start()    # the second pretend bot, off unless chance_bot is enabled in config.yaml
     from . import dip; dip.start()          # the main bot's pick, bought only after a dip, off unless dip_bot is enabled in config.yaml
     from . import solo; solo.start()      # the candidate to run on its own, off unless solo_bot is enabled in config.yaml
+    from . import predict; predict.start()      # bets on the research loop's predictions, off unless predict_bot is enabled in config.yaml
     from . import view; view.start()        # the live page at http://localhost:8777
     while time.time() < end:
         try:

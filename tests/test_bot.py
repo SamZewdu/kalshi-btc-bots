@@ -348,3 +348,33 @@ def test_solo_pass_marks(monkeypatch, tmp_path):
     assert not any(m[0] for m in solo.marks([], o)) and not any(m[0] for m in solo.marks([row(i, True) for i in range(299)], o)) and all(m[0] for m in solo.marks([row(i, i % 14 != 5) for i in range(400)], o))
     assert [m[0] for m in solo.marks([row(i, i % 7 != 5) for i in range(400)], o)][:2] == [True, False]
     solo.page([row(i, i % 14 != 5) for i in range(400)]); assert "**All met.**" in solo.PAGE.read_text(); solo.page([]); assert "Not ready." in solo.PAGE.read_text()
+def predict_world(monkeypatch, tmp_path):      # a made-up BTC, Bitstamp and Kalshi the prediction bot can look at
+    from bot import predict, feeds; import time
+    now = 1_800_000_003.; at = 1_800_000_000; w = dict(gap=80, up=.7, k=10, basis=5, apart=0, age=0); monkeypatch.setattr(time, "time", lambda: now); [monkeypatch.setattr(predict, k, tmp_path/k) for k in ("CSV", "LOOKS", "WAITING", "PAGE")]; monkeypatch.setattr(predict, "_extras", {})
+    price = lambda t: 50000+(10 if t//60 % 2 else -10); mk = lambda: dict(ticker="KXBTC15M-26DEC272300-00", close_ts=at+60*w["k"], target=50000)
+    def get(url, **p):
+        if "bitstamp" in url: return dict(data=dict(ohlc=[dict(timestamp=str(at-60*n-60), close=str(price(at-60*n)-(w["apart"] if n == 0 else 0))) for n in range(69, -1, -1)]))
+        o = mk()["close_ts"]-900; return dict(markets=[dict(close_time=dt.datetime.fromtimestamp(o-900*n+900, dt.timezone.utc).isoformat(), floor_strike=50000+w["basis"]) for n in range(1, 8)])
+    monkeypatch.setattr(feeds, "_get", get); monkeypatch.setattr(feeds, "minutes", lambda: [[at-60*n, price(at-60*n), 1] for n in range(200, -2, -1)]); monkeypatch.setattr(feeds, "coinbase", lambda: (50000+w["gap"], now-w["age"])); monkeypatch.setattr(feeds, "book", lambda t: BOOK(w["up"])); o = {**predict.DEFAULTS, "enabled": True}
+    def look(**k): w.update(k); return predict.look(mk(), w["k"], o)
+    return predict, o, w, look, mk, now
+def test_predict_measures_the_same_as_the_research():
+    from bot import predict; at = 1_800_000_000; c = {at-60*n: 50000+(10 if n % 2 else -10) for n in range(200)}; e = predict.extras(c, {t: p-3 for t, p in c.items()}, [(at-900*n, 50000+n) for n in range(9, 0, -1)], at)
+    assert e["basis"] == 4.5 and e["split"] == 0 and e["move"] == pytest.approx(20, abs=.5)      # the median of the latest 8 targets, 1 to 8 dollars above Coinbase
+    assert predict.extras({t: p for t, p in c.items() if t < at-300}, c, [], at) is None and predict.extras(c, {}, [], at) is None
+def test_predict_chance():
+    """Close to Kalshi's price, higher when BTC is further up or Kalshi runs above Coinbase, and it buys only with 2 cents to spare."""
+    from bot import predict; e = dict(move=20, basis=0, split=0); f = lambda gap, mid=.6, **k: predict.chance(gap, 8, mid, {**e, **k}); assert abs(f(20)-.6) < .03 and f(60) > f(20) > f(-20) and f(20, basis=15) > f(20) and all(0 < f(g, m) < 1 for g in (-900, 900) for m in (.001, .999))
+    s, n, c, p, edge = predict.choose(.7, (10, .66), (10, .35)); assert s == "up" and edge == pytest.approx(.7-.66-fee(.66)); assert predict.choose(.6, (10, .66), (10, .35))[0] == "down" and predict.choose(.6, (0, None), (0, None)) is None
+def test_predict_page_agrees_with_the_bot(monkeypatch, tmp_path):
+    from bot import view; import random; random.seed(5); predict, o, w, look, mk, now = predict_world(monkeypatch, tmp_path); sides = set(); bought = 0
+    for _ in range(1200):
+        up = round(random.uniform(.1, .9), 3); seen, r = look(gap=random.uniform(-150, 150), up=up, k=random.randint(1, 14), basis=random.uniform(-15, 25), apart=random.uniform(-30, 30), age=random.choice((0, 0, 0, 9)))
+        m = dict(ticker=mk()["ticker"], target=50000, close=mk()["close_ts"]); s = view.predict_signal(o, m, 50000+w["gap"], w["age"], BOOK(up), now, predict.known(m["ticker"])); assert (s["state"] == "buy") == bool(r), (w, s)
+        if r: assert s["side"] == r["side"] and set(r) == set(predict.COLS) and r["edge"] >= .0199 and set(seen) == set(predict.LOOK); sides.add(r["side"]); bought += 1
+    assert bought > 60 and sides == {"up", "down"} and view.predict_signal(o, m, 50100, 0, BOOK(.5), now, None)["state"] != "buy"
+def test_predict_books(monkeypatch, tmp_path):
+    """A finished market moves its looks to the log once, settles the bet and writes the page."""
+    predict, o, w, look, mk, now = predict_world(monkeypatch, tmp_path); from bot import feeds; seen, _ = look(); row = dict(ticker=seen["ticker"], entered=seen["at"], side="up", btc=50080, target=50000, gap=80, minutes_left=9.9, chance=.75, cost=.7, edge=.03, contracts=14.28, fee=.21, result="", settled_at="", pnl="", eager="Normal", need=2)
+    monkeypatch.setattr(feeds, "result", lambda t: (None, None)); assert predict.settle([row], [seen]) == [seen] and not predict.LOOKS.exists()
+    monkeypatch.setattr(feeds, "result", lambda t: ("yes", "50090")); assert predict.settle([row], [seen]) == [] and row["result"] == "won" and row["pnl"] == pytest.approx(4.07, abs=.02) and len(ledger.read(predict.LOOKS)) == 1 and predict.waiting() == [] and "1 looks at 1 markets" in predict.PAGE.read_text() and predict.settle([row], []) == []
