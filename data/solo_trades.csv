@@ -1,3 +1,3 @@
 ticker,entered,rule,side,btc,target,gap,minutes_left,ahead,trend1,trend15,trend60,contracts,cost,multiplier,fee,result,settled_at,pnl,eager,need
 KXBTC15M-26DEC282145-45,2026-12-28T19:36:01-07:00,solo,up,49045.87,48938.76,107.11,8.97,1.11,0.87,2.62,0.31,12.82,0.78,1.282,0.154,won,48940.41,2.67,Normal,96.11
-KXBTC15M-26DEC290215-15,2026-12-29T00:04:01-07:00,solo,down,48818.35,48892.54,-74.19,10.98,1.07,3.37,1.41,1.13,12.2,0.82,1.22,0.1261,,,,Normal,69.09
+KXBTC15M-26DEC290215-15,2026-12-29T00:04:01-07:00,solo,down,48818.35,48892.54,-74.19,10.98,1.07,3.37,1.41,1.13,12.2,0.82,1.22,0.1261,won,48817.17,2.07,Normal,69.09
