@@ -472,3 +472,13 @@ def test_real_follows_only_the_chosen_bot(real, monkeypatch):
 def test_real_never_pays_more_than_the_bots_rule(real):
     rm = real.rm; o = rm.settings(real.cfg); p = lambda bot, rule, cost: float(rm.best_offer(cost, rule, real.cfg, o, bot))
     assert p("solo", "solo", .83) == .83 and p("coinbase", "main", .83) == .83 and p("late98", "late", .978) == .98 and p("chance", "chance", .9) == .91 and p("predict", "predict", .4) == .41 and p("dip", "main", .7) == .71
+def test_real_amount_from_the_page(real):
+    rm = real.rm; set_ = lambda v: rm.press(dict(do="amount", dollars=v)); assert rm.state()["stake"] == 10 and set_(7.5)["stake"] == 7.5 and rm.state()["on"]
+    rm.copy("solo", main_bet()); assert real.sent[0]["count"] == "9.25"      # $7.50 at 81 cents
+    for bad in (24, 25, 0, .5, -3, 7.555, "9", None, True, float("nan"), float("inf")): assert "error" in set_(bad) and rm.state()["stake"] == 7.5
+    assert set_(23)["stake"] == 23 and rm.over_limit([], rm.settings(real.cfg), 23*1.07) is None
+    (rm.DIR/"amount.json").write_text("{"); assert "amount" in rm.state()["trouble"]
+    with pytest.raises(ValueError): rm.copy("solo", main_bet("B"))
+    assert len(real.sent) == 1 and set_(5)["stake"] == 5
+def test_real_check_button(real):
+    rm = real.rm; assert rm.press(dict(do="check"))["money"] == (80, 50); real.on["/portfolio/balance"] = (401, dict(error=dict(code="authentication_error", details="NOT_FOUND"))); s = rm.press(dict(do="check")); assert s["money"] is None and "key" in s["trouble"] and not real.sent

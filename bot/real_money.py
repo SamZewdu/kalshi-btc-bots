@@ -5,6 +5,7 @@ Everything about the account lives in ~/.kalshi-bots, outside the project, so no
     kalshi.key    the private key, made on this Mac and never shown. Kalshi only gets the public half
     account.json  the key's id at Kalshi, and the one project folder that may bet. A test copy of the project can't
     switch.json   on or off. Missing means off
+    amount.json   dollars a bet, once the owner changed it on the page. Missing means dollars_per_bet in config.yaml
     follow.json   which bot it copies. Missing means the Solo bot
     bets.csv      every real bet, written down BEFORE it is sent
 An order is sent once and never again. If the answer gets lost, watch() asks Kalshi what happened. It can only buy, never sell, so it can't close the owner's own bets."""
@@ -15,7 +16,7 @@ import requests
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519, padding
 from . import eager, feeds, ledger
-from .strategy import ROOT, fee, load_config, stopped
+from .strategy import FEE_RATE, ROOT, fee, load_config, stopped
 DIR = Path.home()/".kalshi-bots"
 SITE, API = "https://api.elections.kalshi.com", "/trade-api/v2"
 COLS = ["id", "bot", "ticker", "entered", "rule", "side", "bot_cost", "limit", "asked", "status", "why", "order_id", "contracts", "cost", "fee", "confirmed", "result", "settled_at", "pnl"]
@@ -28,7 +29,13 @@ _s, _lock, _now = requests.Session(), threading.RLock(), dict(money=None, troubl
 
 # ---- settings, files and the switch
 def settings(cfg):
-    """The real_money part of config.yaml. Anything missing or odd means no bets, never a guess."""
+    """The real_money part of config.yaml, with the amount chosen on the page. Anything missing or odd means no bets, never a guess."""
+    if not (DIR/"amount.json").exists(): return _checked(cfg)
+    dollars = _load("amount.json").get("dollars")
+    if type(dollars) not in (int, float): raise ValueError("the bet amount couldn't be read. Set it again on the page")
+    return _checked(dict(cfg, real_money=dict(cfg.get("real_money") or {}, dollars_per_bet=dollars)))
+
+def _checked(cfg):
     o = {**DEFAULTS, **(cfg.get("real_money") or {})}; number = lambda v: type(v) in (int, float) and 0 < v < float("inf")
     if not number(o.get("dollars_per_bet")) or not number(o.get("max_loss_per_day")): raise ValueError("real_money in config.yaml needs dollars_per_bet and max_loss_per_day, both above 0")
     if o["max_loss_total"] is not None and not number(o["max_loss_total"]): raise ValueError("max_loss_total has to be above 0")
@@ -254,12 +261,28 @@ def switch(on):
     if _now["money"][1] < o["dollars_per_bet"]: raise ValueError(f"The crypto part of your Kalshi account has ${_now['money'][1]:.2f}. Move at least ${o['dollars_per_bet']:g} there first, at {MOVE_MONEY}")
     _save("switch.json", json.dumps(dict(on=True, since=time.time())))
 
+def biggest(o): return int(min(o["max_loss_per_day"], o["max_loss_total"] or float("inf"))/(1+FEE_RATE))      # whole dollars that fit under the loss stop together with the highest fee
+
+def set_amount(dollars):
+    if type(dollars) not in (int, float) or not 1 <= dollars < 1e6 or abs(dollars*100-round(dollars*100)) > 1e-6: raise ValueError("The amount has to be at least $1, in dollars and cents")
+    cfg = load_config(); o = _checked(dict(cfg, real_money=dict(cfg.get("real_money") or {}, dollars_per_bet=1))); most = biggest(o)
+    if dollars > most: raise ValueError(f"The most is ${most}. A bet and its fee have to fit under your ${o['max_loss_per_day']:g} loss stop, or it could never be placed")
+    _save("amount.json", json.dumps(dict(dollars=dollars)))
+
+def check():
+    """Asks Kalshi for the balance right now. Places nothing."""
+    if not connected(): raise ValueError("No account is connected yet")
+    try: _now.update(money=money(), trouble="", at=time.time())
+    except Exception as e: _now.update(money=None, trouble=f"Kalshi: {e}" if isinstance(e, Refused) else "Kalshi isn't answering", at=time.time())
+
 def press(j):
     """A button on the page. -> what the page shows next, with an error in plain words if it didn't work."""
     try:
         do = j.get("do")
         if do == "key": make_key()
         elif do == "connect": connect(j.get("key_id"))
+        elif do == "check": check()
+        elif do == "amount": set_amount(j.get("dollars")); print(f"  REAL BETS are now ${j['dollars']:g} each", flush=True)
         elif do == "follow":
             if j.get("bot") not in BOTS: raise ValueError("It can't follow that bot")
             _save("follow.json", json.dumps(dict(bot=j["bot"]))); print(f"  REAL BETS now follow {j['bot']}", flush=True)
@@ -270,8 +293,8 @@ def press(j):
 
 def state():
     """What the page shows. The private key is never part of it."""
-    out = dict(possible=sys.platform == "darwin", connected=connected(), on=is_on(), follows=following(), choices=BOTS, public=public(), money=_now["money"], trouble=_now["trouble"], where=MOVE_MONEY)
-    try: o = settings(load_config()); out.update(stake=o["dollars_per_bet"], stop=o["max_loss_per_day"], total=o["max_loss_total"], worse=o["max_worse_cents"], most=o["most_eager"])
+    out = dict(possible=sys.platform == "darwin", connected=connected(), on=is_on(), follows=following(), choices=BOTS, public=public(), money=_now["money"], checked=_now["at"], trouble=_now["trouble"], where=MOVE_MONEY)
+    try: o = settings(load_config()); out.update(stake=o["dollars_per_bet"], biggest=biggest(o), stop=o["max_loss_per_day"], total=o["max_loss_total"], worse=o["max_worse_cents"], most=o["most_eager"])
     except Exception as e: out["trouble"] = f"Real bets are blocked: {e}"; o = None
     rows = bets(); today = dt.datetime.now().astimezone().date(); done = [r for r in rows if r["result"]]; sure = [r for r in rows if r["confirmed"]]; f = lambda v: float(v) if v not in ("", None) else None
     if o and out["on"]: out["held"] = over_limit(rows, o, o["dollars_per_bet"]*1.04) or ""
