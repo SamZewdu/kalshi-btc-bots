@@ -3,7 +3,7 @@
 Once a minute it works out the chance of Up from BTC's gap, the time left and Kalshi's own price. It buys only when that chance beats the cost by enough after fees.
 It writes down every chance it gives, traded or not, so we can check whether it really knows more than Kalshi's price does."""
 import csv, datetime as dt, json, math, threading, time
-from . import eager, feeds, ledger
+from . import eager, feeds, ledger, real_money
 from .strategy import ROOT, load_config, fee, moves, stopped
 MODEL, TRADES, LOOKS, PAGE = ROOT/"bot"/"chance_model.json", ROOT/"data"/"chance_trades.csv", ROOT/"data"/"chance_looks.csv", ROOT/"vault"/"Chance bot.md"
 WAITING = ROOT/"data"/"chance_waiting.json"      # looks at a market that hasn't finished, so a restart doesn't lose them
@@ -137,7 +137,7 @@ def run(stop=None):
                 if t and not any(r["ticker"] == mk["ticker"] for r in rows):
                     why = blocked(o, rows, dt.date.today()) or ""
                     if not why:
-                        rows.append(t); write(TRADES, COLS, rows); page(rows, last)
+                        rows.append(t); write(TRADES, COLS, rows); real_money.follow("chance", t); page(rows, last)
                         print(f"  CHANCE BOT buys {t['side']} x{t['contracts']} at {t['cost']}: chance {t['chance']:.1%}, edge {100*t['edge']:.1f} cents", flush=True)
         except Exception as e: print(f"  chance bot: {type(e).__name__}: {e}", flush=True); time.sleep(5)
         time.sleep(2)

@@ -1,8 +1,8 @@
 """A live page showing every pretend bot and every bet, at http://localhost:8777. It starts with the bot, or by itself with: uv run python -m bot view
-It places nothing. The one thing it can change is how eager each pretend bot is, and only this computer can do that.
+It can change how eager each pretend bot is, and connect and switch real bets (bot/real_money.py). Only this computer and the owner's own devices can do that.
 Other devices on the same Wi-Fi can look, if other_devices is on in config.yaml."""
 import bisect, copy, datetime as dt, gzip, http.server, ipaddress, json, math, re, socket, statistics, threading, time, urllib.parse, webbrowser, zoneinfo
-from . import ai, eager, feeds, ledger, predict, solo
+from . import ai, eager, feeds, ledger, predict, real_money, solo
 from .strategy import ROOT, decide, fee, load_config, moves, needed, stopped
 PORT, PAGE, MARKETS, BEAT = 8777, ROOT/"bot"/"view.html", ROOT/"data"/"view_markets.json", ROOT/"data"/"alive"
 LINES = ROOT/"data"/"view_lines.json"      # the live chart so far, so a restart in the middle of a market keeps it
@@ -257,10 +257,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
     look_only = False
     def local(self): return (self.headers.get("Host") or "").split(":")[0] in ("localhost", "127.0.0.1")      # other websites can't reach it by renaming themselves
     def do_POST(self):
-        """Moves one eagerness slider. The extra header and the origin check stop other websites from doing it."""
+        """Moves one eagerness slider, or presses a button of the real bets. The extra header and the origin check stop other websites from doing it."""
         came, size = self.headers.get("Origin"), self.headers.get("Content-Length") or ""; mine = came is None or urllib.parse.urlparse(came).netloc == self.headers.get("Host")
         if not self.local() or not mine or self.headers.get("X-Bots") != "1": return self.send_error(403)
-        if self.path != "/eager" or not size.isdigit() or int(size) > 200: return self.send_error(400)
+        if self.path not in ("/eager", "/real") or not size.isdigit() or int(size) > 200: return self.send_error(400)
+        if self.path == "/real":
+            try: j = json.loads(self.rfile.read(int(size))); assert isinstance(j, dict)
+            except (ValueError, AssertionError): return self.send_error(400)
+            return self.reply(json.dumps(real_money.press(j)).encode())
         try: j = json.loads(self.rfile.read(int(size))); x = eager.save(j["bot"], j["level"])
         except (ValueError, KeyError, TypeError): return self.send_error(400)
         print(f"  eagerness: {j['bot']} is now {eager.NAMES[j['level']]}", flush=True); self.reply(json.dumps(x).encode())
@@ -272,7 +276,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if u.path == "/state":
                 after = urllib.parse.parse_qs(u.query).get("after", [""])[0]; _asked[0] = time.time()
                 with _new: _new.wait_for(lambda: str(_count[0]) != after, 2.5)
-                return self.reply(json.dumps(dict(state(), look_only=self.look_only, link=link())).encode())
+                return self.reply(json.dumps(dict(state(), look_only=self.look_only, link=link(), **({} if self.look_only else dict(real=real_money.state())))).encode())
             if u.path == "/ai": return self.reply(json.dumps(ai.mind()["summary"]).encode())
             if u.path == "/market":
                 t = urllib.parse.parse_qs(u.query).get("ticker", [""])[0]

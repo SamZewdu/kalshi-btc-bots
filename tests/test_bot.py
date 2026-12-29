@@ -378,3 +378,97 @@ def test_predict_books(monkeypatch, tmp_path):
     predict, o, w, look, mk, now = predict_world(monkeypatch, tmp_path); from bot import feeds; seen, _ = look(); row = dict(ticker=seen["ticker"], entered=seen["at"], side="up", btc=50080, target=50000, gap=80, minutes_left=9.9, chance=.75, cost=.7, edge=.03, contracts=14.28, fee=.21, result="", settled_at="", pnl="", eager="Normal", need=2)
     monkeypatch.setattr(feeds, "result", lambda t: (None, None)); assert predict.settle([row], [seen]) == [seen] and not predict.LOOKS.exists()
     monkeypatch.setattr(feeds, "result", lambda t: ("yes", "50090")); assert predict.settle([row], [seen]) == [] and row["result"] == "won" and row["pnl"] == pytest.approx(4.07, abs=.02) and len(ledger.read(predict.LOOKS)) == 1 and predict.waiting() == [] and "1 looks at 1 markets" in predict.PAGE.read_text() and predict.settle([row], []) == []
+
+
+# ---- real bets, against a stand-in for Kalshi
+class Fake:
+    """Plays Kalshi: checks the signature, then answers each call from `on`."""
+    def __init__(s): s.sent, s.on, s.asked = [], {}, []
+    def reply(s, method, url, headers, body=None):
+        import base64, json as js, requests
+        from cryptography.hazmat.primitives import serialization
+        from bot import real_money as rm
+        path = url.removeprefix(rm.SITE); serialization.load_pem_public_key(rm.public().encode()).verify(base64.b64decode(headers["KALSHI-ACCESS-SIGNATURE"]), (headers["KALSHI-ACCESS-TIMESTAMP"]+method+path).encode())
+        s.asked.append(path); a = s.on[path.removeprefix(rm.API)]; a = a(body) if callable(a) else a
+        if isinstance(a, Exception): raise a
+        r = requests.Response(); r.status_code, r._content = a[0], js.dumps(a[1]).encode(); return r
+    def get(s, url, params=None, headers=None, **k): return s.reply("GET", url, headers)
+    def post(s, url, json=None, headers=None, **k): s.sent.append(json); return s.reply("POST", url, headers, json)
+ORDERS = "/portfolio/events/orders"
+@pytest.fixture
+def real(monkeypatch):
+    from bot import feeds, real_money as rm
+    k = Fake(); monkeypatch.setattr(rm, "_s", k); monkeypatch.setattr(rm.sys, "platform", "darwin"); monkeypatch.setattr(rm, "stopped", lambda: False); c = load_config(); c["main_rule"]["min_multiplier"] = 1.2
+    c["real_money"] = dict(dollars_per_bet=10, max_loss_per_day=25, max_worse_cents=1, most_eager="Normal"); k.cfg = c; monkeypatch.setattr(rm, "load_config", lambda: c); k.rm = rm
+    monkeypatch.setattr(feeds, "_get", lambda url, **p: dict(series=dict(exchange_index=2))); monkeypatch.setattr(feeds, "result", lambda t: (None, None))
+    k.on = {"/portfolio/balance": (200, dict(balance_dollars="80.00", balance_breakdown=[dict(exchange_index=0, balance="30.00"), dict(exchange_index=2, balance="50.00")])), "/portfolio/positions": (200, dict(market_positions=[])),
+            ORDERS: lambda o: (201, dict(order_id="O1", fill_count=o["count"], remaining_count="0.00"))}
+    rm.make_key(); rm.connect("1A2b3c4d-0000-4000-8000-000000000000"); assert not rm.is_on(); rm.switch(True); return k
+def main_bet(ticker="KXBTC15M-26DEC282145-45", side="up", cost=.8, rule="main", eager="Normal", ago=0): return dict(ticker=ticker, entered=(dt.datetime.now().astimezone()-dt.timedelta(seconds=ago)).isoformat(timespec="seconds"), rule=rule, side=side, cost=cost, eager=eager)
+def test_real_order_words(real):
+    rm = real.rm; o = rm.settings(real.cfg); from decimal import Decimal as D
+    up, down = rm.order("i", "T", "up", D(".81"), 10), rm.order("i", "T", "down", D(".81"), 10)
+    assert (up["side"], up["price"], up["count"], up["time_in_force"]) == ("bid", "0.8100", "12.34", "immediate_or_cancel") and (down["side"], down["price"], down["count"]) == ("ask", "0.1900", "12.34")
+    p = lambda cost, rule="main": float(rm.best_offer(cost, rule, real.cfg, o)); assert p(.8) == .81 and p(.83) == .83 and p(.8321) == .83 and p(.6543) == .66 and p(.987, "late") == .99 and p(.95, "late") == .96 and p(.9512, "late") == .961 and p(.095) == .1
+def test_real_bet_from_start_to_end(real, monkeypatch):
+    from bot import feeds
+    rm = real.rm; r = rm.copy("solo", main_bet(side="down")); assert r["status"] == "filled" and len(real.sent) == 1 and rm.copy("solo", main_bet(side="down")) is None and len(real.sent) == 1
+    real.on["/portfolio/fills"] = (200, dict(fills=[dict(order_id="O1", count_fp="10.00", yes_price_dollars="0.2000", no_price_dollars="0.8000", fee_cost="0.112"), dict(order_id="O1", count_fp="2.34", yes_price_dollars="0.1900", no_price_dollars="0.8100", fee_cost="0.026"), dict(order_id="mine", count_fp="99", yes_price_dollars=".5", no_price_dollars=".5", fee_cost="1")]))
+    rm.look(); b, = rm.bets(); assert b["confirmed"] and float(b["cost"]) == pytest.approx(.8019, abs=1e-4) and float(b["fee"]) == pytest.approx(.138)
+    monkeypatch.setattr(feeds, "result", lambda t: ("yes", 1)); rm.look(); s = rm.state(); assert s["today"] == s["profit"] == -10.03 and s["finished"] == 1 and s["money"] == (80, 50)
+def test_real_lost_answers_are_never_sent_again(real):
+    import requests
+    rm = real.rm; real.on[ORDERS] = requests.ReadTimeout(); assert rm.copy("solo", main_bet())["status"] == "sending" and rm.copy("solo", main_bet()) is None and len(real.sent) == 1
+    def age(s): rm._change(real.sent[0]["client_order_id"], entered=main_bet(ago=s)["entered"])
+    assert rm.at_stake(rm.bets()[0]) == pytest.approx(10.13, abs=.02); real.on["/portfolio/orders"] = (200, dict(orders=[])); age(60); rm.look(); assert rm.bets()[0]["status"] == "sending"      # not there yet, so it still counts as at risk
+    rm.look(); real.on["/portfolio/orders"] = (200, dict(orders=[dict(client_order_id="other", order_id="X", fill_count_fp="5"), dict(client_order_id=real.sent[0]["client_order_id"], order_id="O9", fill_count_fp="12.34")])); real.on["/portfolio/fills"] = (200, dict(fills=[]))
+    rm.look(); b, = rm.bets(); assert (b["status"], b["order_id"]) == ("filled", "O9") and len(real.sent) == 1
+def test_real_lost_before_kalshi(real):
+    rm = real.rm; real.on[ORDERS] = (503, dict(error=dict(code="service_unavailable"))); rm.copy("solo", main_bet()); rm._change(real.sent[0]["client_order_id"], entered=main_bet(ago=200)["entered"]); real.on["/portfolio/orders"] = (500, {}); rm.look(); assert rm.bets()[0]["status"] == "sending"
+    real.on["/portfolio/orders"] = (200, dict(orders=[])); rm.look(); assert rm.bets()[0]["status"] == "lost" and rm.lost(rm.bets()) == 0 and len(real.sent) == 1
+def test_real_refusals(real):
+    rm = real.rm; real.on[ORDERS] = (404, dict(error=dict(code="insufficient_shard_balance", message="x"))); r = rm.copy("solo", main_bet()); assert r["status"] == "refused" and rm.MOVE_MONEY in r["why"] and rm.lost(rm.bets()) == 0
+    real.on[ORDERS] = (201, dict(order_id="O2", fill_count="0.00", remaining_count="0.00")); assert rm.copy("solo", main_bet("B"))["status"] == "nothing" and rm.lost(rm.bets()) == 0
+def test_real_reasons_not_to_bet(real, monkeypatch):
+    rm = real.rm; why = lambda n, **k: rm.copy("solo", main_bet(f"T{n}", **k))["why"]
+    assert "slider" in why(1, eager="Very eager") and "too long" in why(2, ago=30); real.on["/portfolio/positions"] = (200, dict(market_positions=[dict(ticker="T3", position_fp="-4.00")])); assert "other side" in why(3)
+    real.on["/portfolio/positions"] = (500, {}); assert "couldn't check" in why(4); real.on["/portfolio/positions"] = (200, dict(market_positions=[])); rm.switch(False); assert "switched off" in why(5)
+    rm.switch(True); monkeypatch.setattr(rm, "stopped", lambda: True); assert "STOP" in why(6); assert not real.sent
+def test_real_daily_stop(real):
+    rm = real.rm
+    for n in range(2): rm.copy("solo", main_bet(f"L{n}")); rm._change(real.sent[-1]["client_order_id"], result="lost", confirmed="yes", pnl="-10.1")
+    assert "past $25" in rm.copy("solo", main_bet("L2"))["why"] and len(real.sent) == 2 and rm.state()["held"]      # a third loss would make $30
+    for r in rm.bets(): rm._change(r["id"], entered=(dt.datetime.now().astimezone()-dt.timedelta(days=2)).isoformat())
+    assert not rm.state()["held"]; real.cfg["real_money"]["max_loss_total"] = 25; assert "total loss" in rm.copy("solo", main_bet("L3"))["why"]
+    del real.cfg["real_money"]["max_loss_per_day"]
+    with pytest.raises(ValueError): rm.copy("solo", main_bet("L4"))
+    assert len(real.sent) == 2 and "blocked" in rm.state()["trouble"]
+def test_real_only_in_the_right_place(real, monkeypatch, tmp_path):
+    import os
+    rm = real.rm; assert rm.ROOT not in rm.Path.home().joinpath(".kalshi-bots").parents and oct(os.stat(rm.DIR/"kalshi.key").st_mode)[-3:] == "600" and "PRIVATE" not in str(rm.state())
+    monkeypatch.setattr(rm, "ROOT", tmp_path); assert not rm.is_on(); monkeypatch.undo()
+def test_real_switch_needs_money_and_a_good_key(real):
+    rm = real.rm; assert rm.press(dict(do="off"))["on"] is False; real.on["/portfolio/balance"] = (200, dict(balance_dollars="80", balance_breakdown=[dict(exchange_index=0, balance="80")])); assert "crypto part" in rm.press(dict(do="on"))["error"] and not rm.is_on()
+    real.on["/portfolio/balance"] = (401, dict(error=dict(code="authentication_error", details="NOT_FOUND"))); assert "Key ID" in rm.press(dict(do="connect", key_id="99999999-0000-4000-8000-000000000000"))["error"] and rm._load("account.json")["key_id"].startswith("1a2b")
+def test_real_follows_a_bot_and_never_disturbs_it(real, monkeypatch):
+    import threading
+    rm = real.rm; got = threading.Event(); monkeypatch.setattr(rm, "copy", lambda b, t: (got.set(), 1/0)); rm.follow("solo", main_bet()); assert got.wait(3); got.clear(); rm.switch(False); rm.follow("solo", main_bet()); assert not got.wait(.3)
+def test_real_hidden_from_other_peoples_devices(monkeypatch):
+    import http.client, json, threading
+    from bot import view
+    monkeypatch.setattr(view, "state", lambda: {}); monkeypatch.setattr(view, "sharing", lambda: True)
+    for door, shown in ((view.Handler, True), (view.Guest, False)):
+        s = view.Server(("127.0.0.1", 0), door); threading.Thread(target=s.serve_forever, daemon=True).start(); c = http.client.HTTPConnection("127.0.0.1", s.server_port); c.request("GET", "/state"); assert ("real" in json.loads(c.getresponse().read())) is shown
+        c.request("POST", "/real", '{"do":"off"}', {"X-Bots": "1"}); r = c.getresponse(); r.read(); assert r.status == (200 if shown else 403); c.close()
+        c.request("POST", "/real", '{"do":"off"}'); r = c.getresponse(); r.read(); assert r.status == 403; s.shutdown()
+def test_real_follows_only_the_chosen_bot(real, monkeypatch):
+    import re
+    rm = real.rm; got = []; monkeypatch.setattr(rm, "copy", lambda b, t: got.append(b)); monkeypatch.setattr(rm.threading, "Thread", lambda target: type("T", (), dict(start=staticmethod(target)))); assert rm.following() == "solo"
+    for b in rm.BOTS: rm.follow(b, main_bet())
+    assert got == ["solo"]; assert rm.press(dict(do="follow", bot="main"))["follows"] == "main" and "error" in rm.press(dict(do="follow", bot="limit"))
+    for b in rm.BOTS: rm.follow(b, main_bet())
+    assert got == ["solo", "main"]; code = "".join((rm.ROOT/"bot"/f"{f}.py").read_text() for f in ("paper", "solo", "chance", "side", "dip", "predict"))
+    assert set(re.findall(r'real_money.follow\("(\w+)"', code)) | {"coinbase", "late98", "middle"} == set(rm.BOTS) and 'real_money.follow(r["test"], r)' in code
+def test_real_never_pays_more_than_the_bots_rule(real):
+    rm = real.rm; o = rm.settings(real.cfg); p = lambda bot, rule, cost: float(rm.best_offer(cost, rule, real.cfg, o, bot))
+    assert p("solo", "solo", .83) == .83 and p("coinbase", "main", .83) == .83 and p("late98", "late", .978) == .98 and p("chance", "chance", .9) == .91 and p("predict", "predict", .4) == .41 and p("dip", "main", .7) == .71

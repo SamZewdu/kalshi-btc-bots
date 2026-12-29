@@ -3,7 +3,7 @@
 The pick uses the main rule in config.yaml, on the same Robinhood price. While it waits it judges BTC by the live price, not by Kalshi's line, which trails by up to a minute.
 Every pick is kept, bought or not, so waiting can be compared with buying at once."""
 import csv, datetime as dt, math, threading, time
-from . import eager, feeds, ledger
+from . import eager, feeds, ledger, real_money
 from .strategy import ROOT, decide, fee, load_config, moves, needed, stopped
 CSV, PAGE = ROOT/"data"/"dip_trades.csv", ROOT/"vault"/"Dip bot.md"
 COLS = ["ticker","picked_at","rule","side","target","first_gap","first_left","first_contracts","first_cost","lowest","eager","need","entered","btc","gap","minutes_left","ahead","kalshi_behind","contracts","cost","multiplier","fee","result","settled_at","pnl","now_pnl"]
@@ -91,7 +91,7 @@ def run(stop=None):
                 if said and said[0] == "pick": rows.append(said[1]); save(rows); print(f"  DIP BOT picks {said[1]['side']} at {said[1]['first_cost']} and waits for a dip", flush=True)
                 elif said and said[0] == "wait" and said[1] < float(pick["lowest"]): pick["lowest"] = round(said[1], 4); write(rows)
                 elif said and said[0] == "buy" and not blocked(cfg, [r for r in rows if r["entered"]], dt.date.today()):
-                    pick.update(said[1]); save(rows); print(f"  DIP BOT buys {pick['side']} x{pick['contracts']} at {pick['cost']}, first seen at {pick['first_cost']}", flush=True)
+                    pick.update(said[1]); save(rows); real_money.follow("dip", pick); print(f"  DIP BOT buys {pick['side']} x{pick['contracts']} at {pick['cost']}, first seen at {pick['first_cost']}", flush=True)
         except Exception as e: print(f"  dip bot: {type(e).__name__}: {e}", flush=True); time.sleep(5)
         time.sleep(3)
 

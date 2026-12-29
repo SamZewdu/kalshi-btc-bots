@@ -31,6 +31,13 @@ price:
 money:                      # pretend money for now
   dollars_per_trade: 10
 
+real_money:                 # REAL bets on your own Kalshi account, copying the bot you choose on the page. Off until you connect it and switch it on at http://localhost:8777
+  dollars_per_bet: 5
+  max_loss_per_day: 25      # no new real bet if losing it could take the day's loss past this. Open bets count as lost
+  # max_loss_total: 25      # the same, but over all days together. Remove the # in front to use it
+  max_worse_cents: 1        # pays at most this much more per contract than the bot saw. Otherwise it buys less, or nothing
+  most_eager: Normal        # no real bets while that bot's slider is more eager than this
+
 safety:
   max_quote_age_seconds: 5  # skip if Robinhood's price is older than this
   max_spread: 0.03          # skip if the gap between buy and sell price is wider than this

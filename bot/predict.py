@@ -3,7 +3,7 @@
 Once a minute it starts from Kalshi's own price and corrects it a little for three things: how far BTC is from the target after allowing for how far Kalshi's price has been running from Coinbase's, how big that difference is, and how far Coinbase is from Bitstamp.
 It buys either side when its chance beats the cost and the fee by 2 cents. The rule and its weights are locked, exactly as tested in research/judge.py. It never learns more, so every bet tests the same thing."""
 import csv, datetime as dt, json, math, statistics, threading, time
-from . import feeds, ledger
+from . import feeds, ledger, real_money
 from .chance import blocked, score
 from .strategy import ROOT, fee, load_config
 MODEL, CSV, LOOKS, WAITING, PAGE = ROOT/"bot"/"predict_model.json", ROOT/"data"/"predict_trades.csv", ROOT/"data"/"predict_looks.csv", ROOT/"data"/"predict_waiting.json", ROOT/"vault"/"Prediction bot.md"
@@ -120,7 +120,7 @@ def run(stop=None):
                 if t and not any(r["ticker"] == mk["ticker"] for r in rows):
                     why = blocked(o, rows, dt.date.today())
                     if why: print(f"  PREDICTION BOT would buy {t['side']}, but: {why}", flush=True)
-                    else: rows.append(t); save(rows); print(f"  PREDICTION BOT buys {t['side']} x{t['contracts']} at {t['cost']}: chance {t['chance']:.1%}, edge {100*t['edge']:.1f} cents", flush=True)
+                    else: rows.append(t); save(rows); real_money.follow("predict", t); print(f"  PREDICTION BOT buys {t['side']} x{t['contracts']} at {t['cost']}: chance {t['chance']:.1%}, edge {100*t['edge']:.1f} cents", flush=True)
         except Exception as e: print(f"  prediction bot: {type(e).__name__}: {e}", flush=True); time.sleep(5)
         time.sleep(2)
 

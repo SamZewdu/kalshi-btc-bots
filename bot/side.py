@@ -2,7 +2,7 @@
 
 All tests look at the same moment, so they can be compared. The rules are frozen here on purpose: changing config.yaml doesn't mix two different tests together. Only the eagerness slider changes them, and each bet remembers its setting."""
 import copy, csv, datetime as dt, threading, time
-from . import eager, feeds, ledger
+from . import eager, feeds, ledger, real_money
 from .strategy import ROOT, load_config, decide, fee, needed, stopped
 CSV, PAGE = ROOT/"data"/"rule_tests.csv", ROOT/"vault"/"Rule tests.md"
 COLS = ["test","ticker","entered","rule","side","btc","target","gap","minutes_left","contracts","cost","multiplier","fee","result","settled_at","pnl","eager","need"]
@@ -85,6 +85,7 @@ def run(stop=None):
                         new = look(mk, group) if group else []
                         if not new: continue
                         rows += new; save(rows)
+                        for r in new: real_money.follow(r["test"], r)
                         for r in new: print(f"  RULE TEST {r['test']}: {r['side']} x{r['contracts']} at {r['cost']} ({r['rule']}, gap ${r['gap']:+.0f})", flush=True)
         except Exception as e: print(f"  rule tests: {type(e).__name__}: {e}", flush=True); time.sleep(5)
         time.sleep(3)

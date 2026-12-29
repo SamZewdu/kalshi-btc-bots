@@ -1,0 +1,279 @@
+"""Real bets on the owner's own Kalshi account: a copy of each bet made by the one bot the owner chose. THIS FILE SPENDS REAL MONEY.
+
+Nothing happens until the owner connects the account and switches it on, both on the bots' page. STOP and the switch stop new bets at once.
+Everything about the account lives in ~/.kalshi-bots, outside the project, so no copy of the project or of its data ever holds the key:
+    kalshi.key    the private key, made on this Mac and never shown. Kalshi only gets the public half
+    account.json  the key's id at Kalshi, and the one project folder that may bet. A test copy of the project can't
+    switch.json   on or off. Missing means off
+    follow.json   which bot it copies. Missing means the Solo bot
+    bets.csv      every real bet, written down BEFORE it is sent
+An order is sent once and never again. If the answer gets lost, watch() asks Kalshi what happened. It can only buy, never sell, so it can't close the owner's own bets."""
+import base64, contextlib, csv, datetime as dt, fcntl, json, os, sys, threading, time, uuid
+from decimal import Decimal, ROUND_DOWN, ROUND_FLOOR
+from pathlib import Path
+import requests
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519, padding
+from . import eager, feeds, ledger
+from .strategy import ROOT, fee, load_config, stopped
+DIR = Path.home()/".kalshi-bots"
+SITE, API = "https://api.elections.kalshi.com", "/trade-api/v2"
+COLS = ["id", "bot", "ticker", "entered", "rule", "side", "bot_cost", "limit", "asked", "status", "why", "order_id", "contracts", "cost", "fee", "confirmed", "result", "settled_at", "pnl"]
+# status: sending (sent, or about to be, and the answer isn't known yet), filled, nothing (nobody sold at our price), refused, skipped, lost (never reached Kalshi)
+DEFAULTS = dict(max_worse_cents=1, most_eager="Normal", max_loss_total=None)
+FRESH, GIVE_UP, DEAREST = 5, 120, Decimal(".99")      # seconds a bet stays worth copying; seconds before a missing order counts as never placed; never offers more than this
+BOTS, FIRST = ("solo", "main", "chance", "coinbase", "late98", "middle", "dip", "predict"), "solo"      # the ones it can follow. The limit test only guesses whether its offers would fill, so it isn't one
+MOVE_MONEY = "https://kalshi.com/account/exchange-indexes"
+_s, _lock, _now = requests.Session(), threading.RLock(), dict(money=None, trouble="", at=0)
+
+# ---- settings, files and the switch
+def settings(cfg):
+    """The real_money part of config.yaml. Anything missing or odd means no bets, never a guess."""
+    o = {**DEFAULTS, **(cfg.get("real_money") or {})}; number = lambda v: type(v) in (int, float) and 0 < v < float("inf")
+    if not number(o.get("dollars_per_bet")) or not number(o.get("max_loss_per_day")): raise ValueError("real_money in config.yaml needs dollars_per_bet and max_loss_per_day, both above 0")
+    if o["max_loss_total"] is not None and not number(o["max_loss_total"]): raise ValueError("max_loss_total has to be above 0")
+    if o["dollars_per_bet"] > o["max_loss_per_day"]: raise ValueError("one real bet can't be bigger than the daily loss stop")
+    if type(o["max_worse_cents"]) not in (int, float) or not 0 <= o["max_worse_cents"] <= 5: raise ValueError("max_worse_cents has to be 0 to 5")
+    if o["most_eager"] not in eager.NAMES: raise ValueError("most_eager has to be one of the slider's names")
+    return o
+
+def _load(name):
+    try: x = json.loads((DIR/name).read_text())
+    except (OSError, ValueError): return {}
+    return x if isinstance(x, dict) else {}
+
+def _save(name, text):
+    """Only this Mac's user can read these files."""
+    DIR.mkdir(mode=0o700, exist_ok=True); tmp = DIR/(name+".tmp")
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f: f.write(text); f.flush(); os.fsync(f.fileno())
+    tmp.replace(DIR/name)
+
+def connected():
+    a = _load("account.json"); return sys.platform == "darwin" and bool(a.get("key_id")) and a.get("folder") == str(ROOT.resolve()) and (DIR/"kalshi.key").exists()
+
+def is_on(): return connected() and _load("switch.json").get("on") is True
+
+def following(): b = _load("follow.json").get("bot"); return b if b in BOTS else FIRST
+
+@contextlib.contextmanager
+def _alone():
+    """One change to bets.csv at a time, also between two running copies."""
+    DIR.mkdir(mode=0o700, exist_ok=True)
+    with _lock, open(DIR/"lock", "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+def bets(): return ledger.read(DIR/"bets.csv")
+
+def _write(rows):
+    import io
+    out = io.StringIO(); w = csv.DictWriter(out, COLS); w.writeheader(); w.writerows(rows); _save("bets.csv", out.getvalue())
+
+def _change(id, **new):
+    with _alone():
+        rows = bets()
+        for r in rows:
+            if r["id"] == id: r.update(new)
+        _write(rows)
+
+# ---- talking to Kalshi
+class Refused(Exception):
+    """Kalshi said no, so nothing was bought."""
+class Unknown(Exception):
+    """No clear answer. The order may or may not have gone through."""
+
+def _headers(method, path):
+    """Kalshi's sign-in: the time, the method and the path, signed with the private key."""
+    key = serialization.load_pem_private_key((DIR/"kalshi.key").read_bytes(), None); at = str(int(time.time()*1000)); text = (at+method+path).encode()
+    sig = key.sign(text) if isinstance(key, ed25519.Ed25519PrivateKey) else key.sign(text, padding.PSS(padding.MGF1(hashes.SHA256()), padding.PSS.DIGEST_LENGTH), hashes.SHA256())
+    return {"KALSHI-ACCESS-KEY": _load("account.json").get("key_id", ""), "KALSHI-ACCESS-TIMESTAMP": at, "KALSHI-ACCESS-SIGNATURE": base64.b64encode(sig).decode()}
+
+def _reason(r):
+    try: j = r.json(); e = j.get("error") if isinstance(j.get("error"), dict) else j; return str(e.get("code") or ""), str(e.get("details") or e.get("message") or "")
+    except (ValueError, AttributeError): return "", ""
+
+def _ask(path, **q):
+    r = _s.get(SITE+API+path, params=q, headers=_headers("GET", API+path), timeout=5, allow_redirects=False)
+    if r.status_code != 200: raise Refused(plain(r.status_code, *_reason(r)))
+    return r.json()
+
+def _send(order):
+    """The only place that spends money. Called once per bet, and it never tries again."""
+    path = API+"/portfolio/events/orders"
+    try: r = _s.post(SITE+path, json=order, headers=_headers("POST", path), timeout=10, allow_redirects=False)
+    except requests.RequestException as e: raise Unknown(type(e).__name__)
+    code, details = _reason(r) if r.status_code != 201 else ("", "")
+    if r.status_code == 201:
+        try: j = r.json(); return str(j["order_id"]), float(j["fill_count"])
+        except (ValueError, KeyError, TypeError): raise Unknown("an answer that couldn't be read")
+    if 400 <= r.status_code < 500 and r.status_code != 408 and code not in ("order_in_progress", "order_already_exists"): raise Refused(plain(r.status_code, code, details))
+    raise Unknown(f"{r.status_code} {code}".strip())
+
+def plain(status, code, details):
+    """Kalshi's error codes in plain words. The list is on docs.kalshi.com/getting_started/order_errors."""
+    if code in ("insufficient_balance", "insufficient_shard_balance"): return f"not enough money in the part of your Kalshi account used for crypto. Move some there at {MOVE_MONEY}"
+    if code == "header_timestamp_expired": return "this Mac's clock is wrong"
+    if status == 401: return "Kalshi doesn't accept the key. Check the Key ID"+(f" ({details})" if details else "")
+    if code.startswith("insufficient_scope") or code == "permission_denied": return "the key isn't allowed to do this. It needs permission to read and to trade"
+    if code in ("market_inactive", "trading_is_paused", "exchange_is_paused"): return "Kalshi isn't taking bets in this market right now"
+    return " ".join(x for x in (f"Kalshi said no ({status})", code.replace("_", " "), details) if x)[:200]
+
+# ---- one bet
+def best_offer(cost, rule, cfg, o, bot="main"):
+    """The most it will pay per contract, on Kalshi's price steps: 0.1 cent below 10 and above 90 cents, 1 cent between. Never a price where the bot's own rule would say no."""
+    from . import side, solo
+    most = solo.RULE["most"] if bot == "solo" else side.TESTS[bot][4] if bot == "late98" else 1 if rule != "main" else 1/(cfg if bot in ("main", "dip") else side.TESTS[bot][3])["main_rule"]["min_multiplier"]
+    cap = min(DEAREST, Decimal(str(round(most, 6))))
+    p = min(Decimal(str(cost))+Decimal(str(o["max_worse_cents"]))/100, cap); step = Decimal(".01") if Decimal(".1") <= p <= Decimal(".9") else Decimal(".001")
+    return p.quantize(step, ROUND_FLOOR)
+
+def order(id, ticker, side, limit, dollars):
+    """Kalshi quotes everything as the price of Yes, so buying No at 80 cents is an offer to sell Yes at 20. Whatever doesn't fill at once is cancelled."""
+    n = (Decimal(str(dollars))/limit).quantize(Decimal(".01"), ROUND_DOWN)
+    return dict(ticker=ticker, client_order_id=id, side="bid" if side == "up" else "ask", count=f"{n:.2f}", price=f"{limit if side == 'up' else 1-limit:.4f}", time_in_force="immediate_or_cancel", self_trade_prevention_type="taker_at_cross")
+
+def at_stake(r):
+    """The most a bet without a result can still lose. If the answer isn't known yet, that's all of it."""
+    n, p = (float(r["contracts"]), float(r["cost"])) if r["status"] == "filled" else (float(r["asked"]), float(r["limit"]))
+    return n*p+(float(r["fee"]) if r["confirmed"] else n*fee(p))
+
+def lost(rows):
+    """Money lost in these bets, counting open ones as lost. Below zero is a profit."""
+    return sum(-float(r["pnl"]) if r["result"] else at_stake(r) for r in rows if r["status"] in ("filled", "sending"))
+
+def over_limit(rows, o, next_bet):
+    today = dt.datetime.now().astimezone().date(); day = lost([r for r in rows if ledger.day(r) == today])
+    if day+next_bet > o["max_loss_per_day"]+1e-9: return f"another bet could take today's loss past ${o['max_loss_per_day']:g}"
+    if o["max_loss_total"] and lost(rows)+next_bet > o["max_loss_total"]+1e-9: return f"another bet could take the total loss past ${o['max_loss_total']:g}"
+
+def own_position(ticker):
+    """Contracts already held in this market: above zero for Up, below for Down."""
+    return sum(float(p["position_fp"]) for p in _ask("/portfolio/positions", ticker=ticker).get("market_positions") or [] if p["ticker"] == ticker)
+
+def copy(bot, t):
+    """Copies one bet. Returns the row it wrote, or None if this market already has one."""
+    cfg = load_config(); o = settings(cfg); limit = best_offer(t["cost"], t.get("rule") or bot, cfg, o, bot); body = order(str(uuid.uuid4()), t["ticker"], t["side"], limit, o["dollars_per_bet"]); n = float(body["count"])
+    row = dict.fromkeys(COLS, "") | dict(id=body["client_order_id"], bot=bot, ticker=t["ticker"], entered=t["entered"], rule=t.get("rule") or bot, side=t["side"], bot_cost=t["cost"], limit=str(limit), asked=body["count"], status="sending")
+    late = lambda: time.time()-feeds.iso(t["entered"]) > FRESH; why = None
+    if eager.NAMES.index(eager.at(t)) > eager.NAMES.index(o["most_eager"]): why = f"the bot's slider was at {eager.at(t)}, and real bets stop at {o['most_eager']}"
+    if not why:
+        try: held = own_position(t["ticker"])
+        except (Refused, requests.RequestException, ValueError, KeyError) as e: why = f"couldn't check your own bets first: {e if isinstance(e, Refused) else type(e).__name__}"
+        else:
+            if held and (held > 0) != (t["side"] == "up"): why = "you already hold the other side of this market"
+    with _alone():
+        rows = bets()
+        if any(r["ticker"] == t["ticker"] for r in rows): return None
+        why = why or over_limit(rows, o, n*float(limit)+n*fee(float(limit))) or ("the STOP file is on" if stopped() else "it was switched off" if not is_on() else "you chose another bot" if following() != bot else "it took too long to get ready" if late() else None)
+        if why: row.update(status="skipped", why=why)
+        _write(rows+[row])
+    if not why:
+        try: id, got = _send(body); new = dict(status="filled" if got else "nothing", order_id=id, contracts=got, cost=str(limit), why="" if got else "nobody was selling at that price any more")
+        except Refused as e: new = dict(status="refused", why=str(e))
+        except Unknown as e: new = dict(why=f"no clear answer from Kalshi yet ({e})")
+        _change(row["id"], **new); row.update(new)
+    print(f"  REAL BET {row['side']} {row['ticker']}: {row['status']}{', '+row['why'] if row['why'] else ''}", flush=True); return row
+
+def follow(bot, t):
+    """Every bot calls this right after its own bet is saved. It returns at once, and trouble here can't disturb the bot."""
+    try:
+        if bot != following() or not is_on(): return
+    except Exception as e: print(f"  real bets: {type(e).__name__}: {e}", flush=True); return
+    def go(t=dict(t)):
+        try: copy(bot, t)
+        except Exception as e: _now["trouble"] = f"A bet wasn't copied: {e}"; print(f"  real bets: {type(e).__name__}: {e}", flush=True)
+    threading.Thread(target=go).start()
+
+# ---- afterwards: what really happened
+def sort_out(r):
+    """Moves one unfinished bet along: finds an order whose answer got lost, then its real price and fee, then its result."""
+    if r["status"] == "sending":
+        age = time.time()-feeds.iso(r["entered"])
+        if age < 15: return      # Kalshi's list runs a moment behind, and the answer may still come
+        o = next((x for x in _ask("/portfolio/orders", ticker=r["ticker"], limit=1000)["orders"] if x["client_order_id"] == r["id"]), None)
+        if o: got = float(o["fill_count_fp"]); _change(r["id"], status="filled" if got else "nothing", order_id=o["order_id"], contracts=got, cost=r["limit"], why="" if got else "nobody was selling at that price any more")
+        elif age > GIVE_UP: _change(r["id"], status="lost", why="it never reached Kalshi")
+    elif not r["confirmed"]:
+        f = [x for x in _ask("/portfolio/fills", order_id=r["order_id"], limit=1000)["fills"] if x["order_id"] == r["order_id"]]; n = sum(float(x["count_fp"]) for x in f)
+        if n and n > float(r["contracts"])-.005: price = "yes_price_dollars" if r["side"] == "up" else "no_price_dollars"; _change(r["id"], contracts=round(n, 2), cost=round(sum(float(x["count_fp"])*float(x[price]) for x in f)/n, 6), fee=round(sum(float(x["fee_cost"]) for x in f), 6), confirmed="yes")
+    else:
+        res, val = feeds.result(r["ticker"])
+        if res in ("yes", "no"): ledger.settle(r, res); _change(r["id"], result=r["result"], pnl=r["pnl"], settled_at=val); print(f"  REAL BET {r['ticker']} {r['result']} ${r['pnl']:+.2f}", flush=True)
+
+def money():
+    """(all the money ready to bet, the part of it that crypto bets can use). Kalshi keeps those apart, and only its own app and website move money across by themselves."""
+    part = feeds._get(f"{feeds.KALSHI}/series/KXBTC15M")["series"].get("exchange_index", 0); j = _ask("/portfolio/balance")
+    return float(j["balance_dollars"]), sum(float(b["balance"]) for b in j.get("balance_breakdown") or [] if b["exchange_index"] == part)
+
+def look():
+    """One round of checking. Each part fails on its own."""
+    if not connected(): return
+    for r in bets():
+        if r["status"] == "sending" or r["status"] == "filled" and not r["result"]:
+            try: sort_out(r)
+            except Exception as e: print(f"  real bets: couldn't check {r['ticker']}: {type(e).__name__}: {e}", flush=True)
+    if time.time()-_now["at"] > 60:
+        try: _now.update(money=money(), trouble="")
+        except Exception as e: _now.update(money=None, trouble=f"Kalshi: {e}" if isinstance(e, Refused) else "Kalshi isn't answering")
+        _now["at"] = time.time()
+
+def watch():
+    while True:
+        try: look()
+        except Exception as e: print(f"  real bets: {type(e).__name__}: {e}", flush=True)
+        time.sleep(10)
+
+def start(): threading.Thread(target=watch, daemon=True).start()
+
+# ---- the page's buttons
+def make_key():
+    """A new private key stays in its file here. Only the public half is ever shown. An existing key is kept."""
+    if sys.platform != "darwin": raise ValueError("Real bets only run on the Mac")
+    with _alone():
+        if not (DIR/"kalshi.key").exists(): _save("kalshi.key", ed25519.Ed25519PrivateKey.generate().private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode())
+
+def public():
+    try: return serialization.load_pem_private_key((DIR/"kalshi.key").read_bytes(), None).public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+    except (OSError, ValueError): return ""
+
+def connect(key_id):
+    """Saves the Key ID only if Kalshi accepts it. Reads the balance, places nothing, and leaves the switch off."""
+    try: key_id = str(uuid.UUID(str(key_id).strip()))
+    except ValueError: raise ValueError("That doesn't look like a Key ID. It's a long code with dashes, like 1a2b3c4d-…")
+    if not public(): raise ValueError("Make the key first")
+    old = _load("account.json"); _save("switch.json", json.dumps(dict(on=False))); _save("account.json", json.dumps(dict(key_id=key_id, folder=str(ROOT.resolve()))))
+    try: _now.update(money=money(), trouble="", at=time.time())
+    except Exception as e: _save("account.json", json.dumps(old)); raise ValueError(f"Couldn't connect: {e if isinstance(e, Refused) else 'Kalshi is not answering'}")
+
+def switch(on):
+    if on is not True: return _save("switch.json", json.dumps(dict(on=False)))
+    o = settings(load_config())
+    if not connected(): raise ValueError("Connect your Kalshi account first")
+    try: _now.update(money=money(), trouble="", at=time.time())
+    except Exception as e: raise ValueError(f"Couldn't switch on: {e if isinstance(e, Refused) else 'Kalshi is not answering'}")
+    if _now["money"][1] < o["dollars_per_bet"]: raise ValueError(f"The crypto part of your Kalshi account has ${_now['money'][1]:.2f}. Move at least ${o['dollars_per_bet']:g} there first, at {MOVE_MONEY}")
+    _save("switch.json", json.dumps(dict(on=True, since=time.time())))
+
+def press(j):
+    """A button on the page. -> what the page shows next, with an error in plain words if it didn't work."""
+    try:
+        do = j.get("do")
+        if do == "key": make_key()
+        elif do == "connect": connect(j.get("key_id"))
+        elif do == "follow":
+            if j.get("bot") not in BOTS: raise ValueError("It can't follow that bot")
+            _save("follow.json", json.dumps(dict(bot=j["bot"]))); print(f"  REAL BETS now follow {j['bot']}", flush=True)
+        elif do in ("on", "off"): switch(do == "on"); print(f"  REAL BETS switched {do}", flush=True)
+        else: raise ValueError("no such button")
+    except (ValueError, OSError) as e: return dict(state(), error=str(e))
+    return state()
+
+def state():
+    """What the page shows. The private key is never part of it."""
+    out = dict(possible=sys.platform == "darwin", connected=connected(), on=is_on(), follows=following(), choices=BOTS, public=public(), money=_now["money"], trouble=_now["trouble"], where=MOVE_MONEY)
+    try: o = settings(load_config()); out.update(stake=o["dollars_per_bet"], stop=o["max_loss_per_day"], total=o["max_loss_total"], worse=o["max_worse_cents"], most=o["most_eager"])
+    except Exception as e: out["trouble"] = f"Real bets are blocked: {e}"; o = None
+    rows = bets(); today = dt.datetime.now().astimezone().date(); done = [r for r in rows if r["result"]]; sure = [r for r in rows if r["confirmed"]]; f = lambda v: float(v) if v not in ("", None) else None
+    if o and out["on"]: out["held"] = over_limit(rows, o, o["dollars_per_bet"]*1.04) or ""
+    return dict(out, today=round(sum(float(r["pnl"]) for r in done if ledger.day(r) == today), 2), profit=round(sum(float(r["pnl"]) for r in done), 2), finished=len(done), won=sum(r["result"] == "won" for r in done),
+                worse_by=round(100*sum(float(r["cost"])-float(r["bot_cost"]) for r in sure)/len(sure), 2) if sure else None, bets=[dict(bot=r["bot"], ticker=r["ticker"], at=feeds.iso(r["entered"]), side=r["side"], status=r["status"], why=r["why"], offered=f(r["bot_cost"]), cost=f(r["cost"]), contracts=f(r["contracts"]), fee=f(r["fee"]), confirmed=bool(r["confirmed"]), result=r["result"], pnl=f(r["pnl"])) for r in rows[::-1][:20]])

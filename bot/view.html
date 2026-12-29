@@ -68,7 +68,7 @@ button.link{border:0;background:none;padding:0;color:var(--ink);text-align:left}
 @media (max-width:760px){header.bar1{margin:-18px -12px 0;padding:10px 12px}nav{width:100%;order:3}nav button{flex:1;padding:6px 4px}.kick{padding:12px 14px 0}.big{padding:4px 14px 14px}.body{padding:0 14px 14px}.checks>div,.foot{padding-left:14px;padding-right:14px}#signal,#ai{padding:0}.detail{grid-template-columns:minmax(0,1fr);gap:14px}.tiles{grid-template-columns:1fr 1fr}.tile .num{font-size:20px}main{padding:18px 12px 40px}.card{padding:14px}}
 </style>
 <main>
-<header class="bar1"><h1>BTC 15-minute bots</h1><nav role="tablist" aria-label="Sections"><button role="tab" data-go="live">Live</button><button role="tab" data-go="bots">Bots</button><button role="tab" data-go="results">Results</button><button role="tab" data-go="ailog">AI log</button></nav><p id="status" class="soft small" role="status">Loading</p></header>
+<header class="bar1"><h1>BTC 15-minute bots</h1><nav role="tablist" aria-label="Sections"><button role="tab" data-go="live">Live</button><button role="tab" data-go="bots">Bots</button><button role="tab" data-go="results">Results</button><button role="tab" data-go="real" id="realTab" hidden>Real</button><button role="tab" data-go="ailog">AI log</button></nav><p id="status" class="soft small" role="status">Loading</p></header>
 <section class="card warn" id="problem" hidden></section>
 <div class="tab" data-tab="live">
 <div class="two">
@@ -84,6 +84,14 @@ button.link{border:0;background:none;padding:0;color:var(--ink);text-align:left}
 </div>
 <div class="tab" data-tab="bots" hidden>
 <section class="card"><div class="head"><div><h2>What each bot is looking for</h2><p class="soft small" id="botsNow"></p></div><div class="tools" role="group" aria-label="All bots at once"><button id="allLess">All more careful</button><button id="allNormal">All to Normal</button><button id="allMore">All more eager</button></div></div><div id="cards"></div><p class="soft small" style="border-top:1px solid var(--line);padding-top:12px">A slider takes effect within seconds and changes nothing else. Your daily loss and trade limits still apply. Past results are after fees, on about 17,000 markets since June. The Normal settings were picked using those same markets, so expect less from them in real life.</p></section>
+</div>
+<div class="tab" data-tab="real" hidden>
+<section class="card"><div class="head"><div><h2>Real bets on your Kalshi account</h2><p class="soft small" id="realWhat"></p></div><button id="realSwitch" hidden></button></div><p style="margin-bottom:10px"><label>Follow <select id="realFollow"></select></label> <span class="soft small" id="realFollows"></span></p><p id="realNow" aria-live="polite"></p><div class="tiles" id="realTiles" style="margin:14px 0 0"></div><p id="realError" role="alert" style="color:var(--lost);margin-top:10px" hidden></p></section>
+<section class="card" id="realSetup" hidden><div class="head"><h2>Connect your account</h2></div><ol style="margin:0;padding-left:20px;display:grid;gap:14px"><li>Make a key. The private half stays on this Mac. <button id="realMake">Make a key</button></li>
+<li id="realCopyStep">Copy the public half. It's safe to share. <button id="realCopy">Copy it</button><pre id="realPublic" class="small" style="white-space:pre-wrap;word-break:break-all;margin:8px 0 0"></pre></li>
+<li>On <a href="https://kalshi.com/account/profile" target="_blank" rel="noopener" style="color:inherit">your Kalshi profile page</a>, find API Keys, choose Create New API Key and paste it as your own public key. If it asks what the key may do, allow reading and trading, not transfers.</li>
+<li>Paste the Key ID that Kalshi shows. <span class="tools" style="margin-top:8px"><input id="realId" aria-label="Key ID" autocomplete="off" spellcheck="false" placeholder="Key ID" style="font:inherit;font-size:16px;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:var(--page);color:var(--ink);flex:1;min-width:0"><button id="realConnect">Connect</button></span></li></ol><p class="soft small" style="margin-top:14px">Connecting only reads your balance. No bet is placed until you switch real bets on.</p></section>
+<section class="card" id="realBets"><div class="head"><h2>Real bets</h2><p class="soft small" id="realWorse"></p></div><div class="scroll"><table id="realList"></table></div></section>
 </div>
 <div class="tab" data-tab="results" hidden>
 <section class="card"><div class="head"><h2>Results so far</h2><p class="soft small">About $10 a bet</p></div><div class="scroll"><table id="bots"></table></div><p class="soft small" id="luck" style="margin-top:10px"></p></section>
@@ -375,6 +383,31 @@ function drawStatus() {
   const s = $('status'), ago = S.now - S.seen; s.replaceChildren(el('span', {className: 'dot ' + (S.running ? 'on' : 'off')}), S.running ? `Bots running. Updated ${time(S.now)}` : S.seen ? `Bots not running. Last seen ${day(S.seen)}, ${time(S.seen)}` : 'Bots not running');
   const p = $('problem'); p.hidden = !(S.stopped || !S.running); p.textContent = S.stopped ? 'A file called STOP is in the project folder, so no bot is buying. Delete it to start again.' : 'The bots only bet while the Mac is awake and this is running in the project folder: uv run python -m bot paper';
 }
+// Real bets. The page only shows them on the owner's own devices
+const money2 = v => v == null ? '—' : '$' + v.toFixed(2), DID = {sending: 'Waiting for Kalshi', filled: 'Open', nothing: 'Nothing bought', refused: 'Refused', skipped: 'Skipped', lost: 'Not placed'};
+async function press(body, button) {
+  const e = $('realError'); e.hidden = true; button.disabled = true;
+  try { const r = await fetch('/real', {method: 'POST', headers: {'X-Bots': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(body)}); if (!r.ok) throw 0; const j = await r.json(); S.real = j; if (j.error) { e.textContent = j.error; e.hidden = false } } catch { e.textContent = "That didn't get through to the bots. Real bets are as they were, so check the switch and try again."; e.hidden = false }
+  button.disabled = false; drawn.real = ''; drawReal();
+}
+$('realMake').onclick = e => press({do: 'key'}, e.target); $('realConnect').onclick = e => press({do: 'connect', key_id: $('realId').value}, e.target);
+$('realCopy').onclick = async e => { try { await navigator.clipboard.writeText(S.real.public); e.target.textContent = 'Copied' } catch { getSelection().selectAllChildren($('realPublic')) } };
+$('realFollow').onchange = e => { const bot = e.target.value; e.target.blur(); if (S.real.on && !confirm(`Real bets are on. Copy the ${nameOf(bot)} with real money from now on?`)) { e.target.value = S.real.follows; return } press({do: 'follow', bot}, e.target) };
+$('realSwitch').onclick = e => { const r = S.real; if (r.on || confirm(`Switch on real bets? From now on, each bet by the ${nameOf(r.follows)} also places a $${r.stake} bet with real money on your Kalshi account. No new bets once another loss could take the day past $${r.stop}.`)) press({do: r.on ? 'off' : 'on'}, e.target) };
+function drawReal() {
+  const r = S.real; if (!r) { $('realNow').textContent = 'Real bets only show on your own devices.'; return } const k = JSON.stringify([r, S.stopped, S.bots.map(b => [b.on, b.finished])]); if (drawn.real === k) return; drawn.real = k;
+  $('realWhat').textContent = r.stake ? `$${r.stake} a bet. Stops for the day before it can lose more than $${r.stop}${r.total ? `, and for good at $${r.total}` : ''}, not counting your own trades` : '';
+  $('realNow').replaceChildren(el('span', {className: 'dot ' + (r.on && !r.held && !S.stopped ? 'on' : '')}), !r.connected ? 'Not connected. No real bets are placed.' : !r.on ? 'Connected, switched off. No real bets are placed.' : S.stopped ? 'Switched on, but the STOP file is stopping every bet.' : r.held ? `Switched on, but waiting: ${r.held}.` : 'On. Real money is being bet.');
+  const f = $('realFollow'), x = S.bots.find(b => b.key === r.follows); if (f.options.length !== r.choices.length) f.replaceChildren(...r.choices.map(k => el('option', {value: k}, nameOf(k)))); if (document.activeElement !== f) f.value = r.follows;
+  $('realFollows').textContent = !x ? '' : !x.on ? "This bot is off, so there's nothing to copy." : x.finished ? `Its own bets so far: ${cash(x.profit)} over ${x.finished}, most likely still luck.` : 'It has no finished bets here yet.';
+  const b = $('realSwitch'); b.hidden = !r.connected; b.textContent = r.on ? 'Switch off' : 'Switch on'; $('realSetup').hidden = r.connected;
+  $('realMake').hidden = !!r.public; $('realCopyStep').hidden = !r.public; $('realPublic').textContent = r.public;
+  const box = (name, v, more) => el('div', {style: 'display:grid;gap:2px;align-content:start'}, el('span', {className: 'soft small'}, name), el('strong', {style: 'font-size:18px'}, v), more ? el('span', {className: 'soft small'}, more) : '');
+  $('realTiles').hidden = !r.connected; $('realTiles').replaceChildren(box('Today', cash(r.today)), box('All real bets', cash(r.profit), r.finished ? `${r.won} of ${r.finished} won` : 'none finished yet'), box('Ready for crypto bets', money2(r.money?.[1])), box('Whole Kalshi balance', money2(r.money?.[0])));
+  if (r.trouble && $('realError').hidden) $('realNow').append(el('span', {style: 'color:var(--lost)'}, ` ${r.trouble}.`)); if (r.money && r.stake && r.money[1] < r.stake) $('realNow').append(` The crypto part of your account is too low for a bet. `, el('a', {href: r.where, target: '_blank', rel: 'noopener', style: 'color:inherit'}, 'Move money there'), '.');
+  $('realBets').hidden = !r.bets.length; $('realWorse').textContent = r.worse_by == null ? '' : `Real prices were ${Math.abs(r.worse_by).toFixed(1)}¢ a contract ${r.worse_by > 0 ? 'worse' : 'better'} than the bots'`;
+  const row = (tag, ...x) => el('tr', {}, ...x.map((v, i) => el(tag, i < 2 ? {style: 'white-space:nowrap'} : {}, v))); $('realList').replaceChildren(row('th', 'Time', 'Bot', 'Side', "Bot's price", 'Real price', 'Contracts', 'Result', 'Profit'), ...r.bets.map(b => row('td', `${day(b.at)}, ${time(b.at)}`, nameOf(b.bot), side(b), cents(b.offered), b.confirmed ? cents(b.cost) : '—', b.contracts ? b.contracts.toFixed(2) : '—', b.result ? words[b.result] : DID[b.status] + (b.why ? `: ${b.why}` : ''), b.pnl == null ? '' : cash(b.pnl))));
+}
 // The AI: its answer, what it's looking at, and its log
 const sure99 = p => Math.min(99, Math.round(100 * p));      // nothing is 100% sure before the close
 function drawAI() {
@@ -414,10 +447,10 @@ function drawLog() {
 }
 const closeOf = t => { const [, y, mo, d, h, mi] = t.match(/-(\d\d)(\w{3})(\d\d)(\d\d)(\d\d)-/), M = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'].indexOf(mo), u = Date.UTC(2000 + +y, M, +d, +h, +mi), ny = new Date(new Date(u).toLocaleString('en-US', {timeZone: 'America/New_York'})), z = new Date(new Date(u).toLocaleString('en-US', {timeZone: 'UTC'})); return (u + (z - ny)) / 1000 };      // the name holds New York time
 
-function show(t, first) { tab = ['live', 'bots', 'results', 'ailog'].includes(t) ? t : 'live'; for (const n of document.querySelectorAll('[data-tab]')) n.hidden = n.dataset.tab !== tab; for (const b of document.querySelectorAll('nav [data-go]')) b.setAttribute('aria-selected', b.dataset.go === tab); drawn.k = drawn.ai = ''; if (!first) { history.replaceState(null, '', '#' + tab); scrollTo(0, 0) } if (S) draw() }
+function show(t, first) { tab = ['live', 'bots', 'results', 'real', 'ailog'].includes(t) ? t : 'live'; for (const n of document.querySelectorAll('[data-tab]')) n.hidden = n.dataset.tab !== tab; for (const b of document.querySelectorAll('nav [data-go]')) b.setAttribute('aria-selected', b.dataset.go === tab); drawn.k = drawn.ai = ''; if (!first) { history.replaceState(null, '', '#' + tab); scrollTo(0, 0) } if (S) draw() }
 for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => show(b.dataset.go); addEventListener('hashchange', () => show(location.hash.slice(1), true));
 function draw() {      // only what's on screen
-  drawStatus(); drawSignal(); $('link').textContent = S.look_only || !S.link ? '' : `On another device on the same Wi-Fi, open ${S.link}. It can look but not change anything.`; if (tab === 'live') { drawAI(); drawNow(); drawGlance(); drawSees() } if (tab === 'bots') drawCards(); if (tab === 'ailog') { const k = JSON.stringify(AIS && [AIS.looks, AIS.markets]); if (drawn.ai !== k) { drawn.ai = k; drawLog() } }
+  drawStatus(); drawSignal(); $('link').textContent = S.look_only || !S.link ? '' : `On another device on the same Wi-Fi, open ${S.link}. It can look but not change anything.`; if (tab === 'live') { drawAI(); drawNow(); drawGlance(); drawSees() } if (tab === 'bots') drawCards(); $('realTab').hidden = !S.real?.possible; $('realTab').textContent = S.real?.on ? 'Real: on' : 'Real'; if (tab === 'real') drawReal(); if (tab === 'ailog') { const k = JSON.stringify(AIS && [AIS.looks, AIS.markets]); if (drawn.ai !== k) { drawn.ai = k; drawLog() } }
   if (tab !== 'results') return; if (picked && S.market?.ticker === picked.ticker && pick === id(picked)) drawDetail(picked); const k = JSON.stringify([S.bets, S.bots.map(b => b.on), Math.floor(S.now / 300)]);
   if (drawn.k !== k) { drawn.k = k; drawBots(); drawStrip(); const last = S.bets.at(-1), cur = followLatest ? last : S.bets.find(b => id(b) === pick) || last; if (cur) { pick = id(cur); drawStrip(); drawDetail(cur) } else $('detail').replaceChildren(el('p', {className: 'soft'}, 'No bets yet.')); drawList() }
 }

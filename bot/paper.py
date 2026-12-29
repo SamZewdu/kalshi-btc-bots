@@ -1,6 +1,6 @@
-"""Watch the live market and record pretend trades at prices that were really on offer. Places no orders."""
+"""Watch the live market and record pretend trades at prices that were really on offer. Places no orders itself. If the owner switched real bets on, bot/real_money.py copies the bets of the bot the owner chose."""
 import datetime as dt, fcntl, time
-from . import eager, feeds, ledger
+from . import eager, feeds, ledger, real_money
 from .strategy import ROOT, load_config, decide, fee, moves, needed, stopped
 
 def only_one(path=ROOT/"data"/"running.lock"):
@@ -86,6 +86,7 @@ def run(minutes=None):
     from . import dip; dip.start()          # the main bot's pick, bought only after a dip, off unless dip_bot is enabled in config.yaml
     from . import solo; solo.start()      # the candidate to run on its own, off unless solo_bot is enabled in config.yaml
     from . import predict; predict.start()      # bets on the research loop's predictions, off unless predict_bot is enabled in config.yaml
+    real_money.start()                      # checks on real bets, if the owner connected a Kalshi account
     from . import view; view.start()        # the live page at http://localhost:8777
     while time.time() < end:
         try:
@@ -105,7 +106,7 @@ def run(minutes=None):
             if mk and not any(t["ticker"] == mk["ticker"] for t in rows):
                 t, why = step(use, rows, mk, seen)
                 if t:
-                    rows.append(t); ledger.write(rows); ledger.note(t); ledger.scoreboard(rows)
+                    rows.append(t); ledger.write(rows); real_money.follow("main", t); ledger.note(t); ledger.scoreboard(rows)
                     print(f"  PRETEND BUY {t['side']} x{t['contracts']} at {t['cost']} ({t['rule']}: {why})", flush=True)
                 elif why.split(":")[0] != shown: shown = why.split(":")[0]; print(f"  waiting: {why}", flush=True)
         except Exception as e: seen["failed"] = seen.get("failed", 0) + 1; print(f"  {type(e).__name__}: {e}", flush=True); time.sleep(5)

@@ -5,7 +5,7 @@ It is the main rule at Normal, the only rule that made about 2 cents a contract 
 It uses Coinbase's price and decides once a minute, just after each full minute, because that is how the search measured past markets.
 Its rule is frozen here on purpose. Every bet then tests the same thing, and the pass marks below mean something. A new rule should be a new bot."""
 import csv, datetime as dt, math, threading, time
-from . import feeds, ledger
+from . import feeds, ledger, real_money
 from .chance import blocked
 from .strategy import ROOT, fee, load_config
 CSV, PAGE = ROOT/"data"/"solo_trades.csv", ROOT/"vault"/"Solo bot.md"
@@ -88,7 +88,7 @@ def run(stop=None):
             if o["enabled"] and RULE["last"] <= k <= RULE["first"] and k-left < .25 and k not in seen and not any(r["ticker"] == mk["ticker"] for r in rows):
                 t = look(mk, o); seen.add(k); why = t and blocked(o, rows, dt.date.today())
                 if why: print(f"  SOLO BOT would buy {t['side']}, but: {why}", flush=True)
-                elif t: rows.append(t); save(rows); print(f"  SOLO BOT buys {t['side']} x{t['contracts']} at {t['cost']}, {t['ahead']} normal moves ahead", flush=True)
+                elif t: rows.append(t); save(rows); real_money.follow("solo", t); print(f"  SOLO BOT buys {t['side']} x{t['contracts']} at {t['cost']}, {t['ahead']} normal moves ahead", flush=True)
         except Exception as e: print(f"  solo bot: {type(e).__name__}: {e}", flush=True); time.sleep(5)
         time.sleep(2)
 
