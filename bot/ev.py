@@ -1,0 +1,156 @@
+"""The positive EV bot: offers to buy a little under the fair price and waits for someone to sell to it. No real money; places no orders.
+
+Fair price: between Kalshi's best buy and sell offers, closer to the seller when more contracts are waiting to buy. It keeps one offer on Up and one on Down, only while Bitcoin is calm.
+When Coinbase jumps it pulls both and waits, because offers that stay up then get filled by people who already know the new price.
+An offer counts as filled only after everyone already waiting at that price, judged from Kalshi's real trades. Taking an offer costs a fee; waiting doesn't.
+The rule is locked, so every bet tests the same thing. Each bet also notes the price a minute later, and what selling at half the price would have done."""
+import collections, csv, datetime as dt, math, threading, time
+from . import feeds, ledger
+from .chance import blocked
+from .limit import filled
+from .strategy import ROOT, fee, load_config
+CSV, PAGE = ROOT/"data"/"ev_trades.csv", ROOT/"vault"/"Positive EV bot.md"
+COLS = ["ticker", "entered", "side", "btc", "target", "gap", "minutes_left", "fair", "cost", "contracts", "offered", "queue_ahead", "waited", "fee", "later", "stop_price", "stop_pnl", "result", "settled_at", "pnl", "eager"]
+DEFAULTS = dict(enabled=False, dollars_per_trade=5, max_loss_per_day=None, max_drop_from_peak=150)
+RULE = dict(first=14, last=3, edge=.005, keep=(.002, .02), low=.10, high=.90, jump=1, over=10, wait=30)      # minutes left; how far under fair to offer; when an offer still fits; price range; a jump is this many usual minute moves within `over` seconds, then it waits
+SPREAD, MAX_AGE, LAG, DRAIN, EXPIRES = .03, 10, .5, 3, 10      # LAG: a real offer needs a moment to arrive or go away. EXPIRES: it lapses if the bot goes silent
+JUDGE = 300      # finished price checks before the page gives a verdict
+CHOICES = [dict(name="Normal", does="Its settings are locked, so every bet tests the same rule.", past="On past markets, simpler offers like these made between -1.9¢ and +0.3¢ a contract. Waiting out the jumps is the new part.")]
+_now = {}      # what it's doing this second, for the page
+
+def settings(cfg): return {**DEFAULTS, **(cfg.get("ev_bot") or {})}
+
+def quote(b):
+    """(best buy offer, best sell offer, fair price) for Up, or None if one side is empty."""
+    if not b["up"] or not b["down"]: return None
+    ask, sellers = b["up"][0]; bid, buyers = round(1-b["down"][0][0], 4), b["down"][0][1]; return bid, ask, bid+(ask-bid)*(buyers/(buyers+sellers) if buyers+sellers else .5)
+
+def offer_at(fair):
+    """The highest whole cent at least half a cent under fair."""
+    return math.floor(round(100*(fair-RULE["edge"]), 6))/100
+
+def cashed(r): return round(float(r["contracts"])*(float(r["stop_price"])-float(r["cost"])-fee(float(r["stop_price"]))), 2)
+
+class Desk:
+    """The offers in one market. It only does the sums: prices and trades come in, new and changed bets go out."""
+    def __init__(s, mk): s.mk, s.offers, s.trades, s.past, s.calm_at, s.looked, s.fetched = mk, {}, {}, collections.deque(), 0, None, 0
+    def jumped(s, btc, move, now):
+        """True while Bitcoin is moving fast, and for 30 seconds after."""
+        s.past.append((now, btc))
+        while s.past[0][0] < now-RULE["over"]: s.past.popleft()
+        if max(abs(btc-p) for _, p in s.past) >= RULE["jump"]*move: s.calm_at = now+RULE["wait"]
+        return now < s.calm_at
+    def pull(s, now):
+        for f in s.offers.values(): f["end"] = min(f["end"], now+LAG)
+    def fills(s, rows, now):
+        """Turns real trades into fills. An offer is forgotten only once every trade from its time is in."""
+        out = []
+        for side, f in list(s.offers.items()):
+            n = filled([t for t in s.trades.values() if f["start"] < t["at"] <= f["end"]], side, f["price"], f["queue"], f["want"])
+            if n > 0 and not f["row"]:
+                f["row"] = dict(dict.fromkeys(COLS, ""), ticker=s.mk["ticker"], entered=dt.datetime.fromtimestamp(now).astimezone().isoformat(timespec="seconds"), side=side, btc=round(s.past[-1][1], 2), target=s.mk["target"], gap=round(s.past[-1][1]-s.mk["target"], 2), minutes_left=round((s.mk["close_ts"]-now)/60, 2),
+                                fair=round(f["fair"], 4), cost=f["price"], offered=f["want"], queue_ahead=f["queue"], waited=round(now-f["start"], 1), fee=0, eager="Normal", contracts=0); rows.append(f["row"])
+            if n > 0 and n != f["row"]["contracts"]: f["row"]["contracts"] = n; out.append(f["row"])
+            if n >= f["want"] or s.fetched > f["end"]+DRAIN: del s.offers[side]
+        return out
+    def step(s, now, btc, age, b, rows, o, stop=None):
+        """One look. Returns the bets that changed."""
+        mk, q, left = s.mk, quote(b), (s.mk["close_ts"]-now)/60
+        if s.looked and now-s.looked > EXPIRES: s.pull(s.looked+EXPIRES); s.past.clear()
+        s.looked = now; fast = s.jumped(btc, mk["move"], now); changed = s.fills(rows, now); mine = [r for r in rows if r["ticker"] == mk["ticker"]]
+        watched = now-s.past[0][0] >= RULE["over"]/2      # it has to see a few seconds of Bitcoin before it can call it calm
+        problem = stop or (f"Coinbase's price is {age:.0f} seconds old" if age > MAX_AGE else "Nobody is offering on one side" if not q else "Kalshi's buy and sell prices are too far apart" if q[1]-q[0] > SPREAD+1e-9 else "")
+        open_ = RULE["last"] <= left <= RULE["first"]; ok = open_ and not problem and not fast and watched
+        for side in ("up", "down"):
+            f = s.offers.get(side); fair = q and (q[2] if side == "up" else 1-q[2])
+            if f and (not ok or not RULE["keep"][0] <= fair-f["price"] <= RULE["keep"][1]): f["end"] = min(f["end"], now+LAG)
+            elif not f and ok and not any(r["side"] == side for r in mine):
+                p = offer_at(fair); others = b["down" if side == "up" else "up"]
+                if RULE["low"] <= p <= RULE["high"]: s.offers[side] = dict(price=p, fair=fair, queue=round(sum(n for x, n in others if abs(1-x-p) < 1e-6), 2), want=round(o["dollars_per_trade"]/p, 2), start=now+LAG, end=math.inf, row=None)
+        for r in mine:
+            if r["result"] or not q: continue
+            since = now-feeds.iso(r["entered"]); mid = (q[0]+q[1])/2; sell = q[0] if r["side"] == "up" else 1-q[1]
+            if r["later"] == "" and 60 <= since <= 90: r["later"] = round(mid if r["side"] == "up" else 1-mid, 4); changed.append(r)
+            if r["stop_price"] == "" and 0 < sell <= float(r["cost"])/2: r["stop_price"] = round(sell, 4); changed.append(r)
+        _now.clear(); _now.update(ticker=mk["ticker"], at=now, fair=q and round(q[2], 4), problem=problem, calm=not fast and watched, calm_at=s.calm_at if fast else None, jump=round(RULE["jump"]*mk["move"], 2),
+                                  offers=[dict(side=k, price=f["price"]) for k, f in s.offers.items() if f["end"] == math.inf])
+        return changed
+
+def known(ticker): x = dict(_now); return x if x.get("ticker") == ticker and time.time()-x["at"] < 15 else None
+
+def fetch(desk):
+    """Adds the trades since the last look. If one look fails, the next reaches back to the last good one."""
+    t0, cur = time.time(), None; back = max(desk.fetched, min(f["start"] for f in desk.offers.values()))
+    while True:
+        j = feeds._get(feeds.KALSHI+"/markets/trades", ticker=desk.mk["ticker"], min_ts=int(back-5), limit=1000, **({"cursor": cur} if cur else {}))
+        for t in j["trades"]: desk.trades[t["trade_id"]] = {**t, "at": feeds.iso(t["created_time"])}
+        cur = j.get("cursor")
+        if not cur or not j["trades"]: break
+    desk.fetched = t0; first = min(f["start"] for f in desk.offers.values())
+    desk.trades = {k: t for k, t in desk.trades.items() if t["at"] > first-1}
+
+def save(rows):
+    CSV.parent.mkdir(exist_ok=True); tmp = CSV.with_suffix(".tmp")
+    with open(tmp, "w", newline="") as f: w = csv.DictWriter(f, COLS); w.writeheader(); w.writerows(rows)
+    tmp.replace(CSV); page(rows)
+
+def settle(rows):
+    changed, ended = False, {t: feeds.result(t) for t in {r["ticker"] for r in rows if not r["result"]}}
+    for r in rows:
+        res, val = ended.get(r["ticker"], (None, None))
+        if r["result"] or res not in ("yes", "no"): continue
+        ledger.settle(r, res); r["settled_at"] = val; r["stop_pnl"] = cashed(r) if r["stop_price"] != "" else r["pnl"]; changed = True; print(f"  POSITIVE EV BOT {r['ticker']} {r['side']} {r['result']} ${r['pnl']:+.2f}", flush=True)
+    if changed: save(rows)
+
+def drift(rows):
+    """(checks, average cents the price stood above what it paid a minute later, low, high). Two bets in one market move together, so markets are counted, not bets."""
+    x = collections.defaultdict(list)
+    for r in rows:
+        if r["later"] != "": x[r["ticker"]].append(100*(float(r["later"])-float(r["cost"])))
+    n = sum(map(len, x.values()))
+    if not n: return 0, 0, 0, 0
+    m = sum(map(sum, x.values()))/n; k = len(x); e = 1.96*math.sqrt(sum(sum(v-m for v in g)**2 for g in x.values())*k/max(1, k-1))/n; return n, m, m-e, m+e
+
+def verdict(rows):
+    n, m, lo, hi = drift(rows)
+    if n < JUDGE: return f"Too early to say. It needs {JUDGE} checks and has {n}."
+    return "**Failed.** The price is usually lower a minute after it buys, so it gets the bad side of its trades." if m < 0 else "**Passed so far.** The price is reliably higher a minute after it buys." if lo > 0 else "**Not clear yet.** The price is slightly higher a minute after it buys, but luck could explain it."
+
+def page(rows):
+    cash = lambda v: f"{'-' if v < 0 else '+'}${abs(v):,.2f}"; done = [r for r in rows if r["result"]]; n = len(done); k, m, lo, hi = drift(rows); total = lambda key: sum(float(r[key]) for r in done); per = lambda x: 100*sum(float(r["pnl"]) for r in x)/sum(float(r["contracts"]) for r in x)
+    sides = collections.Counter(r["ticker"] for r in done); one, both = ([r for r in done if (sides[r["ticker"]] == 2) == w] for w in (False, True)); hit = [r for r in done if r["stop_price"] != ""]; o = settings(load_config())
+    out = ["# Positive EV bot", "", f"No real money. Last update: {dt.datetime.now():%b %-d, %-I:%M %p}.", "", "It offers to buy a little under the fair price and waits for someone to sell to it. The idea came from a video comment. The design came from [[Lessons from five bot repos]].", "",
+           "## Its rule, locked", "", "- **Fair price:** between Kalshi's best buy and sell offers, closer to the seller when more contracts are waiting to buy.",
+           f"- **Offers:** one on Up and one on Down, each at the highest whole cent that is at least {100*RULE['edge']:g}¢ under fair. ${o['dollars_per_trade']:g} each, so at most ${2*o['dollars_per_trade']:g} a market.", f"- **When:** {RULE['first']} to {RULE['last']} minutes left, at prices from {100*RULE['low']:.0f}¢ to {100*RULE['high']:.0f}¢.",
+           f"- **Only while Bitcoin is calm:** if Coinbase moves as much in {RULE['over']} seconds as it normally does in a minute, it pulls both offers and waits {RULE['wait']} seconds.", "- **A fill counts** only after everyone already waiting at that price, judged from Kalshi's real trades. Waiting offers pay no fee.", "- It holds every bet to the end.", "",
+           "## Is it getting the bad side of its trades?", "", "The first thing to watch, because it gives an answer long before wins and losses do.", "", verdict(rows), ""]
+    if k: out += [f"One minute after it buys, the price stands **{m:+.2f}¢** from what it paid" + (f" (likely range {lo:+.2f} to {hi:+.2f})" if k >= 30 else "") + f", over {k} checks.", ""]
+    out += ["## Results", "", "| | Bets | Won | Needed to break even | Per contract | Profit |", "|---|---|---|---|---|---|"]
+    out += [f"| {name} | {len(x)} | " + (f"{sum(r['result'] == 'won' for r in x)/len(x):.1%} | {sum(float(r['cost']) for r in x)/len(x):.1%} | {per(x):+.1f}¢ | {cash(sum(float(r['pnl']) for r in x))} |" if x else "| | | |") for name, x in (("All", done), ("Only one side filled", one), ("Both sides filled", both))]
+    out += ["", "## Would a stop loss have helped?", "", "On the same bets: sell as soon as the price a buyer offers falls to half of what it paid, and pay the selling fee.", "", "| | Profit |", "|---|---|", f"| Hold to the end (what it does) | {cash(total('pnl')) if n else ''} |", f"| Stop at half the price | {cash(total('stop_pnl')) if n else ''} |", "",
+            f"The stop would have sold {len(hit)} of {n} bets. {sum(r['result'] == 'won' for r in hit)} of those went on to win." if n else "Nothing finished yet.", "", "## Latest bets", "", "| Time | Side | Minutes left | Fair | Paid | A minute later | Filled | Result | Profit | With the stop |", "|---|---|---|---|---|---|---|---|---|---|"]
+    c = lambda v: f"{100*float(v):.1f}¢" if v != "" else ""
+    for r in rows[::-1][:40]: out.append(f"| {r['entered'][5:16].replace('T', ' ')} | {r['side']} | {float(r['minutes_left']):.0f} | {c(r['fair'])} | {c(r['cost'])} | {c(r['later'])} | {float(r['contracts'])/float(r['offered']):.0%} | {r['result'] or 'open'} | {cash(float(r['pnl'])) if r['result'] else ''} | {cash(float(r['stop_pnl'])) if r['result'] else ''} |")
+    PAGE.parent.mkdir(exist_ok=True); PAGE.write_text("\n".join(out)+"\n")
+
+def run(stop=None):
+    rows, desk, last = ledger.read(CSV), None, 0; page(rows)
+    while not (stop and stop.is_set()):
+        try:
+            if time.time()-last > 30: last = time.time(); settle(rows)
+            o = settings(load_config())
+            if not o["enabled"] and not (desk and desk.offers): time.sleep(5); continue
+            if desk is None or time.time() >= desk.mk["close_ts"]: desk = None; mk = feeds.open_market(); desk = mk and Desk(mk)
+            if desk:
+                mk = desk.mk
+                if time.time()-mk.get("move_at", 0) > 60: mk["move"] = feeds.usual_move(); mk["move_at"] = time.time()
+                if desk.offers: fetch(desk)
+                btc, at = feeds.coinbase(); b = feeds.book(mk["ticker"]); now = time.time(); why = blocked(o, [r for r in rows if r["ticker"] != mk["ticker"]], dt.date.today())
+                new = desk.step(now, btc, now-at, b, rows, o, "It's switched off" if not o["enabled"] else why and (why[0].upper()+why[1:]))
+                if new: save(rows)
+                for r in new:
+                    if r["later"] == "" and r["stop_price"] == "": print(f"  POSITIVE EV BOT has {r['side']} x{r['contracts']} of {r['offered']} at {r['cost']}, fair was {r['fair']}", flush=True)
+        except Exception as e: print(f"  positive EV bot: {type(e).__name__}: {e}", flush=True); time.sleep(5)
+        time.sleep(2)
+
+def start(): threading.Thread(target=run, daemon=True).start()

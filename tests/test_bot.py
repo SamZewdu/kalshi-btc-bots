@@ -496,3 +496,43 @@ def test_real_amount_from_the_page(real):
     assert len(real.sent) == 1 and set_(5)["stake"] == 5
 def test_real_check_button(real):
     rm = real.rm; assert rm.press(dict(do="check"))["money"] == (80, 50); real.on["/portfolio/balance"] = (401, dict(error=dict(code="authentication_error", details="NOT_FOUND"))); s = rm.press(dict(do="check")); assert s["money"] is None and "key" in s["trouble"] and not real.sent
+
+# ---- the positive EV bot
+def ev_world(tmp_path, monkeypatch, left=10):
+    from bot import ev
+    monkeypatch.setattr(ev, "CSV", tmp_path/"ev_trades.csv"); monkeypatch.setattr(ev, "PAGE", tmp_path/"ev.md"); t = 1_800_000_000.; d = ev.Desk(dict(ticker="KXBTC15M-26DEC291745-45", target=50000, close_ts=t+60*left, move=20)); rows = []
+    b = lambda bid=.60, ask=.61, buyers=100, sellers=100: dict(up=[(ask, sellers), (round(ask+.01, 2), 50)], down=[(round(1-bid, 4), buyers), (round(1-bid+.01, 4), 70)])
+    def step(s, btc=50050, book=None, trades=(), **k):
+        for n, x in enumerate(trades): d.trades[(s, n)] = dict(at=t+x[0], taker_side="no" if x[1] == "up" else "yes", yes_price_dollars=str(x[2] if x[1] == "up" else round(1-x[2], 4)), no_price_dollars=str(x[2] if x[1] == "down" else round(1-x[2], 4)), count_fp=str(x[3]))
+        d.fetched = t+s; return d.step(t+s, btc, k.get("age", 0), book or b(), rows, ev.settings({}), k.get("stop"))
+    return ev, d, rows, step, b
+def test_ev_fair_price_and_offers(tmp_path, monkeypatch):
+    ev, d, rows, step, b = ev_world(tmp_path, monkeypatch); assert ev.quote(b())[2] == pytest.approx(.605) and ev.quote(b(buyers=300))[2] == pytest.approx(.6075) and ev.quote(dict(up=[], down=[(.4, 1)])) is None
+    assert [ev.offer_at(x) for x in (.605, .6049, .61, .3)] == [.60, .59, .60, .29]
+    step(0); assert not d.offers      # it hasn't seen enough of Bitcoin yet
+    step(6); assert {k: (f["price"], f["queue"]) for k, f in d.offers.items()} == {"up": (.60, 100), "down": (.39, 100)} and d.offers["up"]["want"] == 8.33
+def test_ev_waits_its_turn_and_notes_the_price_later(tmp_path, monkeypatch):
+    ev, d, rows, step, b = ev_world(tmp_path, monkeypatch); step(0); step(6); step(8, trades=[(6.2, "up", .60, 500), (7, "up", .60, 100), (7, "down", .40, 900)]); assert not rows      # too early for ours, then only the line ahead, then a better price than our Down offer
+    assert step(10, trades=[(9, "up", .60, 3)])[0]["contracts"] == 3 and len(rows) == 1 and rows[0]["cost"] == .60; step(12, trades=[(11, "up", .60, 50)]); assert rows[0]["contracts"] == 8.33 and "up" not in d.offers and len(rows) == 1
+    for s in range(14, 72, 2): step(s, book=b(.55, .56))
+    assert rows[0]["later"] == .555 and "up" not in d.offers      # one bet per side
+    step(74, book=b(.30, .31)); step(76, book=b(.20, .21)); assert rows[0]["stop_price"] == .30
+    monkeypatch.setattr(ev.feeds, "result", lambda t: ("yes", "50100")); ev.settle(rows); assert rows[0]["pnl"] == pytest.approx(3.33, abs=.01) and rows[0]["stop_pnl"] == pytest.approx(8.33*(.3-.6-fee(.3)), abs=.01) and set(rows[0]) == set(ev.COLS)
+    assert "-4.50¢" in ev.PAGE.read_text() and ledger.read(ev.CSV)[0]["result"] == "won"
+def test_ev_pulls_its_offers_when_bitcoin_jumps(tmp_path, monkeypatch):
+    ev, d, rows, step, b = ev_world(tmp_path, monkeypatch); step(0); step(6); step(8, btc=50075); assert all(f["end"] < 1_800_000_009 for f in d.offers.values())
+    step(10, btc=50075, trades=[(8.4, "up", .59, 1)]); assert len(rows) == 1      # it was still up when that trade came, so it counts
+    step(14, btc=50075, trades=[(9, "down", .30, 99)]); assert len(rows) == 1 and not d.offers      # by then the Down offer was gone
+    for s in range(16, 50, 2): step(s, btc=50075); assert bool(d.offers) == (s >= 46)      # 30 seconds after the last fast moment
+    assert "down" in d.offers
+def test_ev_stays_out(tmp_path, monkeypatch):
+    for left, k in ((2.9, {}), (15, {}), (10, dict(age=11)), (10, dict(stop="off")), (10, dict(book=dict(up=[(.64, 9)], down=[(.40, 9)])))):
+        ev, d, rows, step, b = ev_world(tmp_path, monkeypatch, left); step(0, **k); step(6, **k); assert not d.offers
+    ev, d, rows, step, b = ev_world(tmp_path, monkeypatch); step(0); step(6); step(200); assert all(f["end"] <= 1_800_000_016 for f in d.offers.values())      # the Mac slept: the offers lapsed
+def test_ev_on_the_page(tmp_path, monkeypatch):
+    from bot import view; ev, d, rows, step, b = ev_world(tmp_path, monkeypatch); step(0); step(6); m = dict(ticker=d.mk["ticker"], close=d.mk["close_ts"]); monkeypatch.setattr(ev.time, "time", lambda: 1_800_000_007.)
+    s = view.ev_signal(ev.settings({}), m, 1_800_000_007., ev.known(m["ticker"])); assert s["state"] == "wait" and s["calm"] and len(s["offers"]) == 2 and not s["problem"] and view.ev_signal({}, m, 1_800_000_007., None)["offers"] == []
+    assert "ev" not in view.real_money.BOTS and "real_money" not in (ev.ROOT/"bot"/"ev.py").read_text()
+def test_ev_verdict(tmp_path, monkeypatch):
+    ev, *_ = ev_world(tmp_path, monkeypatch); r = lambda n, d: [dict(ticker=str(i), cost=.5, later=.5+d+(.01 if i % 2 else -.01)) for i in range(n)]
+    assert "Too early" in ev.verdict(r(299, .1)) and "Failed" in ev.verdict(r(300, -.01)) and "Passed" in ev.verdict(r(300, .01)) and "Not clear" in ev.verdict(r(300, .0001)) and "Too early" in ev.verdict([])

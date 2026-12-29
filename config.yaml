@@ -74,5 +74,10 @@ predict_bot:                # bets on the predictions the research loop came up 
   dollars_per_trade: 10
   max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
 
+ev_bot:                     # the Positive EV bot: offers a little under the fair price and waits for someone to sell to it. Locked in bot/ev.py so its test stays fair
+  enabled: true             # results are on the "Positive EV bot" page in Obsidian. false turns it off
+  dollars_per_trade: 5      # for each offer. It has one on Up and one on Down, so at most twice this in a market
+  max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
+
 other_devices:              # opening the live page on another PC, phone or tablet
   can_look: true            # anyone on the same Wi-Fi can look, but only this Mac can move the sliders. false closes it
