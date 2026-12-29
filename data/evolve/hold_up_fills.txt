@@ -1,0 +1,6 @@
+at the price on screen               1162 bets +2.50c (+0.1 to +4.7)
+paying 0.5c more each time           1162 bets +2.03c (-0.3 to +4.2)
+paying 1c more each time             1162 bets +1.55c (-0.8 to +3.7)
+paying 2c more each time             1162 bets +0.59c (-1.8 to +2.8)
+one full minute late, any price      1161 bets +1.78c (-0.5 to +3.9)
+price moves in that minute: average 0.8 c, usual size 9.4 c

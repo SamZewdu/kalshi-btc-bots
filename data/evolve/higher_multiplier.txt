@@ -1,0 +1,43 @@
+{'oldest': (3735, 106, '2025-12-15', '2026-04-01'), 'older': (8340, 89, '2026-04-01', '2026-06-29'), 'long': (17040, 180, '2026-06-30', '2026-12-27')}
+
+GAP OF AT LEAST 1 NORMAL MOVES, oldest + older + long
+above 1.2x                      2123 bets  5.66/day won 83.3% needed 81.0% avg 1.25x +2.30c (+0.7 to +3.9) $+630 $+1.68/day worst fall $110
+    oldest                       294 bets  2.77/day won 84.0% needed 81.6% avg 1.24x +2.45c (-1.9 to +6.6) $+89 $+0.84/day worst fall $57
+    older                        332 bets  3.73/day won 84.0% needed 82.0% avg 1.24x +2.08c (-2.6 to +6.3) $+90 $+1.01/day worst fall $73
+    long                        1497 bets  8.32/day won 83.0% needed 80.7% avg 1.26x +2.32c (+0.3 to +4.2) $+451 $+2.50/day worst fall $110
+above 1.3x                       330 bets  0.88/day won 78.5% needed 74.4% avg 1.37x +4.06c (-0.1 to +8.5) $+193 $+0.51/day worst fall $42
+    oldest                        26 bets  0.25/day won 76.9% needed 74.4% avg 1.37x +2.47c (-16.5 to +17.4) $+10 $+0.10/day worst fall $28
+    older                         22 bets  0.25/day won 77.3% needed 75.6% avg 1.35x +1.62c (-18.1 to +16.7) $+6 $+0.06/day worst fall $25
+    long                         282 bets  1.57/day won 78.7% needed 74.3% avg 1.37x +4.40c (-0.3 to +8.9) $+177 $+0.98/day worst fall $42
+above 1.4x                        81 bets  0.22/day won 72.8% needed 69.4% avg 1.48x +3.44c (-7.4 to +13.6) $+49 $+0.13/day worst fall $50
+    oldest                     6 bets, won 5, $+11
+    older                      2 bets, won 1, $-4
+    long                          73 bets  0.41/day won 72.6% needed 69.4% avg 1.48x +3.22c (-8.1 to +13.8) $+42 $+0.23/day worst fall $50
+above 1.6x                     8 bets, won 8, $+58
+    oldest                     0 bets, won 0, $+0
+    older                      1 bets, won 1, $+6
+    long                       7 bets, won 7, $+53
+above 2x                       0 bets, won 0, $+0
+    oldest                     0 bets, won 0, $+0
+    older                      0 bets, won 0, $+0
+    long                       0 bets, won 0, $+0
+  the same first bets as today, split by multiplier
+  1.2x to 1.3x                  1840 bets  4.91/day won 84.1% needed 82.1% avg 1.24x +2.07c (+0.3 to +3.8) $+478 $+1.28/day worst fall $114
+  1.3x to 1.4x                   217 bets  0.58/day won 78.8% needed 75.8% avg 1.34x +2.98c (-2.8 to +8.6) $+86 $+0.23/day worst fall $45
+  1.4x to 1.6x                    60 bets  0.16/day won 73.3% needed 70.4% avg 1.45x +2.97c (-9.0 to +14.3) $+25 $+0.07/day worst fall $46
+  1.6x to 2x                   6 bets, won 6, $+41
+  2x to 9x                     0 bets, won 0, $+0
+
+GAP OF AT LEAST 0.5 NORMAL MOVES, older + long
+above 1.2x                     14479 bets 53.83/day won 76.5% needed 77.1% avg 1.33x -0.57c (-1.3 to +0.1) $-1060 $-3.94/day worst fall $1346
+above 1.3x                      8264 bets 30.72/day won 72.6% needed 73.2% avg 1.40x -0.59c (-1.6 to +0.4) $-647 $-2.40/day worst fall $1103
+above 1.4x                      3573 bets 13.28/day won 69.1% needed 69.5% avg 1.48x -0.38c (-1.9 to +1.1) $-174 $-0.65/day worst fall $644
+above 1.6x                       298 bets  1.11/day won 63.8% needed 60.3% avg 1.72x +3.47c (-1.5 to +8.6) $+182 $+0.68/day worst fall $102
+above 2x                       13 bets, won 6, $+1
+  the same first bets as today, split by multiplier
+  1.2x to 1.3x                  7358 bets 27.36/day won 80.7% needed 81.1% avg 1.25x -0.38c (-1.3 to +0.5) $-335 $-1.25/day worst fall $526
+  1.3x to 1.4x                  4259 bets 15.83/day won 74.2% needed 75.5% avg 1.35x -1.27c (-2.8 to +0.1) $-735 $-2.73/day worst fall $955
+  1.4x to 1.6x                  2646 bets  9.84/day won 69.7% needed 70.0% avg 1.46x -0.33c (-2.1 to +1.4) $-143 $-0.53/day worst fall $517
+  1.6x to 2x                     203 bets  0.75/day won 65.0% needed 60.9% avg 1.69x +4.12c (-2.6 to +10.6) $+152 $+0.57/day worst fall $62
+  2x to 9x                     13 bets, won 6, $+1
+uv run --no-sync --with scikit-learn python study/higher_multiplier.py  3.95s user 1.10s system 94% cpu 5.322 total

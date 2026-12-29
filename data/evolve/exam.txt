@@ -1,0 +1,25 @@
+8340 markets 2026-04-01 2026-06-29
+
+Main rule, Normal | zmin=1, cmin=0.2, side=btc, hi=11, lo=8, cmax=0.833
+   {'n': 332.0, 'per_day': 3.7, 'won': 84.0, 'need': 82.0, 'mult': 1.24, 'cents': 2.08, 'lo': -2.6, 'hi': 6.3, 'usd_day': 1.0, 'z': 1.02}
+     2026-04 {'n': 79.0, 'won': 83.5, 'need': 82.3, 'cents': 1.29, 'usd_day': 0.5}
+     2026-05 {'n': 138.0, 'won': 81.2, 'need': 81.6, 'cents': -0.46, 'usd_day': -0.19}
+     2026-06 {'n': 115.0, 'won': 87.8, 'need': 82.2, 'cents': 5.67, 'usd_day': 2.8}
+
+Tuned main (round 3) | zmin=1, r1max=0, r15min=0, r60max=1, cmin=0.5, side=btc, hi=11, lo=8, cmax=0.98
+   {'n': 783.0, 'per_day': 8.7, 'won': 90.7, 'need': 90.4, 'mult': 1.12, 'cents': 0.26, 'lo': -1.7, 'hi': 2.2, 'usd_day': 0.25, 'z': 0.24}
+     2026-04 {'n': 261.0, 'won': 89.7, 'need': 90.5, 'cents': -0.82, 'usd_day': -0.84}
+     2026-05 {'n': 277.0, 'won': 88.4, 'need': 90.5, 'cents': -2.01, 'usd_day': -1.97}
+     2026-06 {'n': 245.0, 'won': 94.3, 'need': 90.3, 'cents': 3.97, 'usd_day': 3.76}
+
+Wide-search winner (round 1) | zmin=1, r1max=0, r5min=0.5, r15min=0, r60max=1, wild=0.85, cmin=0.75, side=btc, hi=11, lo=8, cmax=0.98
+   {'n': 614.0, 'per_day': 6.8, 'won': 91.0, 'need': 90.4, 'mult': 1.12, 'cents': 0.61, 'lo': -1.8, 'hi': 3.0, 'usd_day': 0.48, 'z': 0.51}
+     2026-04 {'n': 209.0, 'won': 90.9, 'need': 90.7, 'cents': 0.22, 'usd_day': 0.18}
+     2026-05 {'n': 213.0, 'won': 89.2, 'need': 90.2, 'cents': -0.98, 'usd_day': -0.68}
+     2026-06 {'n': 192.0, 'won': 93.2, 'need': 90.4, 'cents': 2.8, 'usd_day': 2.03}
+
+Main rule, Very eager (not a candidate) | zmin=0.5, cmin=0.2, side=btc, hi=11, lo=8, cmax=0.833
+   {'n': 4406.0, 'per_day': 49.0, 'won': 76.8, 'need': 77.8, 'mult': 1.31, 'cents': -0.94, 'lo': -2.1, 'hi': 0.2, 'usd_day': -6.18, 'z': -1.5}
+     2026-04 {'n': 1451.0, 'won': 76.8, 'need': 78.2, 'cents': -1.44, 'usd_day': -8.88}
+     2026-05 {'n': 1512.0, 'won': 75.0, 'need': 77.3, 'cents': -2.33, 'usd_day': -15.37}
+     2026-06 {'n': 1443.0, 'won': 78.9, 'need': 77.8, 'cents': 1.01, 'usd_day': 6.43}

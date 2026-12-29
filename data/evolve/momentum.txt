@@ -1,0 +1,59 @@
+missing values: {'learn': 0.0017, 'exam': 0.0033, 'last': 0.004}
+
+A. BTC itself: does the sign call the next 15 minutes? 50% = coin flip. Every 15 minutes, no overlap
+  RSI above 50 = up, 1m                      right 47.57% (47.0 to 48.1) of 36416 {'learn': np.float64(48.3), 'exam': np.float64(47.4), 'last': np.float64(46.5)}
+  RSI above 50 = up, 5m                      right 47.65% (47.2 to 48.1) of 36416 {'learn': np.float64(48.6), 'exam': np.float64(47.1), 'last': np.float64(46.6)}
+  RSI over 70 = down, under 30 = up, 1m      right 55.91% (54.1 to 57.8) of 2563 {'learn': np.float64(54.6), 'exam': np.float64(55.4), 'last': np.float64(58.5)}
+  RSI over 70 = down, under 30 = up, 5m      right 57.61% (55.8 to 59.5) of 2739 {'learn': np.float64(55.2), 'exam': np.float64(60.1), 'last': np.float64(59.7)}
+  MACD above its signal line = up, 1m        right 48.78% (48.3 to 49.3) of 36416 {'learn': np.float64(49.1), 'exam': np.float64(48.4), 'last': np.float64(48.5)}
+  MACD above its signal line = up, 5m        right 48.52% (48.0 to 49.0) of 36416 {'learn': np.float64(48.5), 'exam': np.float64(49.1), 'last': np.float64(48.1)}
+  MACD above 0 = up, 1m                      right 47.60% (47.1 to 48.1) of 36416 {'learn': np.float64(48.2), 'exam': np.float64(48.2), 'last': np.float64(46.1)}
+  MACD above 0 = up, 5m                      right 47.93% (47.4 to 48.5) of 36416 {'learn': np.float64(48.5), 'exam': np.float64(47.6), 'last': np.float64(47.3)}
+
+B. Added to the predictions: gain in score (0 = adds nothing, higher is better), with the 95% likely range
+ on top of Kalshi's price | its own score against Kalshi's price: {'Sep-Dec 26': -0.91, 'Apr-Jun 26': 2.06, 'Dec 25-Mar 26': 2.18}
+  RSI 1m                                         +0.07 (-1.1 to +1.2) | -0.67 (-1.4 to +0.1) | -0.29 (-1.1 to +0.6) | -0.26 (-0.8 to +0.3)
+  RSI 5m                                         -0.64 (-1.6 to +0.2) | +0.08 (-0.3 to +0.5) | +1.17 (+0.7 to +1.6) | +0.08 (-0.3 to +0.5)
+  RSI above 70 or below 30, 1m                   +0.14 (-0.3 to +0.6) | -0.03 (-0.5 to +0.4) | +0.06 (-0.4 to +0.5) | +0.07 (-0.2 to +0.3)
+  RSI above 70 or below 30, 5m                   -1.46 (-3.6 to +0.7) | +0.78 (-0.6 to +2.1) | +2.84 (+1.6 to +4.1) | +0.43 (-0.7 to +1.6)
+  MACD 1m                                        -0.84 (-1.7 to +0.0) | +0.37 (-0.1 to +0.9) | +1.20 (+0.7 to +1.7) | +0.10 (-0.3 to +0.5)
+  MACD 5m                                        -1.68 (-3.7 to +0.2) | -0.31 (-1.2 to +0.5) | -0.47 (-1.5 to +0.5) | -0.92 (-1.9 to -0.0)
+  RSI and MACD, 1m and 5m                        -1.81 (-5.4 to +1.8) | -0.80 (-3.1 to +1.6) | +2.14 (-0.8 to +5.1) | -0.40 (-2.3 to +1.5)
+  Same, from 7 days earlier (should be useless)  -2.39 (-5.0 to +0.2) | -2.13 (-4.6 to +0.1) | -3.14 (-5.2 to -1.0) | -2.52 (-4.0 to -1.1)
+ on top of Prediction bot | its own score against Kalshi's price: {'Sep-Dec 26': 2.25, 'Apr-Jun 26': 2.74, 'Dec 25-Mar 26': 5.88}
+  RSI 1m                                         -0.00 (-0.6 to +0.5) | +0.58 (+0.0 to +1.1) | +1.62 (+1.0 to +2.2) | +0.63 (+0.3 to +1.0)
+  RSI 5m                                         -0.59 (-1.6 to +0.5) | +0.59 (-0.0 to +1.2) | +2.63 (+2.0 to +3.2) | +0.67 (+0.2 to +1.2)
+  RSI above 70 or below 30, 1m                   -0.05 (-0.6 to +0.5) | +0.34 (-0.2 to +0.8) | +0.68 (+0.2 to +1.1) | +0.27 (-0.0 to +0.6)
+  RSI above 70 or below 30, 5m                   -1.28 (-3.5 to +1.0) | +0.90 (-0.7 to +2.5) | +3.48 (+2.0 to +4.9) | +0.72 (-0.5 to +1.9)
+  MACD 1m                                        -0.36 (-1.3 to +0.5) | +1.23 (-0.1 to +2.6) | +2.32 (+0.9 to +3.8) | +0.88 (+0.2 to +1.6)
+  MACD 5m                                        -1.58 (-3.3 to +0.1) | -0.14 (-0.7 to +0.4) | +0.30 (-0.3 to +0.9) | -0.61 (-1.4 to +0.1)
+  RSI and MACD, 1m and 5m                        -1.88 (-5.1 to +1.4) | +0.01 (-2.2 to +2.3) | +2.02 (-0.7 to +4.8) | -0.21 (-2.0 to +1.5)
+  Same, from 7 days earlier (should be useless)  -2.46 (-5.1 to +0.2) | -2.16 (-4.6 to +0.1) | -3.20 (-5.3 to -1.1) | -2.57 (-4.0 to -1.1)
+
+C. Betting on it (buy when the chance beats cost and fee by 2 cents), cents a contract after fees
+  Kalshi's price  -                                                 0 +nan |    0 +nan |    0 +nan | all 0 +nan (+0.0 to +0.0)
+  Kalshi's price  RSI 1m                                            0 +nan |    0 +nan |    0 +nan | all 0 +nan (+0.0 to +0.0)
+  Kalshi's price  RSI 5m                                          197 -2.07 |    0 +nan |    0 +nan | all 197 -2.07 (-7.5 to +3.6)
+  Kalshi's price  RSI above 70 or below 30, 1m                     29 -7.33 |   11 +12.09 |    3 -34.98 | all 43 -4.29 (-16.3 to +8.4)
+  Kalshi's price  RSI above 70 or below 30, 5m                    559 -4.52 |  158 -0.71 |   75 +15.50 | all 792 -1.86 (-5.6 to +1.9)
+  Kalshi's price  MACD 1m                                          68 +2.43 |    0 +nan |    0 +nan | all 68 +2.43 (-8.9 to +12.4)
+  Kalshi's price  MACD 5m                                         370 +1.62 |    0 +nan |    2 -38.10 | all 372 +1.41 (-2.1 to +5.2)
+  Kalshi's price  RSI and MACD, 1m and 5m                        1379 -1.58 |  308 +1.77 |  221 +4.51 | all 1908 -0.33 (-2.3 to +1.7)
+  Kalshi's price  Same, from 7 days earlier (should be useless)   565 -3.37 |   33 +4.92 |   17 +6.06 | all 615 -2.67 (-6.7 to +1.5)
+  Prediction bot  -                                               772 +3.12 |  291 -1.09 |  201 +8.80 | all 1264 +3.05 (+0.7 to +5.5)
+  Prediction bot  RSI 1m                                          690 +2.42 |  329 +1.83 |  225 +8.53 | all 1244 +3.37 (+1.0 to +5.6)
+  Prediction bot  RSI 5m                                         1099 +0.59 |  359 +0.01 |  253 +8.81 | all 1711 +1.69 (-0.4 to +3.6)
+  Prediction bot  RSI above 70 or below 30, 1m                    779 +2.22 |  321 +0.98 |  228 +8.60 | all 1328 +3.02 (+0.7 to +5.3)
+  Prediction bot  RSI above 70 or below 30, 5m                   1329 +0.81 |  560 +0.80 |  412 +8.21 | all 2301 +2.13 (+0.3 to +3.9)
+  Prediction bot  MACD 1m                                        1015 +1.66 |  470 +3.22 |  326 +6.75 | all 1811 +2.98 (+1.0 to +5.0)
+  Prediction bot  MACD 5m                                        1142 +0.43 |  306 -1.58 |  217 +7.97 | all 1665 +1.04 (-0.9 to +2.9)
+  Prediction bot  RSI and MACD, 1m and 5m                        2002 -0.90 |  806 -0.44 |  601 +6.22 | all 3409 +0.46 (-1.0 to +1.8)
+  Prediction bot  Same, from 7 days earlier (should be useless)  1620 -0.14 |  487 -0.25 |  322 +2.87 | all 2429 +0.24 (-1.5 to +2.0)
+
+D. The usual chart rules as bets: first look in each market where the rule speaks, 14 to 1 minutes left, 20 to 95 cents
+  RSI over 70 buy Down, under 30 buy Up, 1m      3950 bets -0.04c (-1.5 to +1.4) {'learn': np.float64(-1.02), 'exam': np.float64(0.29), 'last': np.float64(2.2)}
+  Same, 5m                                       3061 bets +1.54c (-0.1 to +3.1) {'learn': np.float64(-0.47), 'exam': np.float64(1.97), 'last': np.float64(5.16)}
+  RSI over 70 buy Up, under 30 buy Down, 1m      7244 bets -1.92c (-2.8 to -1.0) {'learn': np.float64(-0.66), 'exam': np.float64(-3.24), 'last': np.float64(-3.46)}
+  Same, 5m                                       3617 bets -5.12c (-6.5 to -3.8) {'learn': np.float64(-3.38), 'exam': np.float64(-4.84), 'last': np.float64(-8.96)}
+  MACD above its signal line buy Up, 1m         34829 bets -2.46c (-3.0 to -2.0) {'learn': np.float64(-2.35), 'exam': np.float64(-3.01), 'last': np.float64(-2.16)}
+  Same, 5m                                      34576 bets -2.57c (-3.1 to -2.0) {'learn': np.float64(-2.18), 'exam': np.float64(-2.49), 'last': np.float64(-3.36)}

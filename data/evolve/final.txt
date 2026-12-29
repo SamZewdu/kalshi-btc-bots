@@ -1,0 +1,30 @@
+
+all seed 0 luck=False tried 10223 in 221s  best fit 5.06 (main rule 1.79)
+  side=btc, hi=11, lo=8, cmin=0.75, cmax=0.98, zmin=1, r1max=0, r5min=0.5, r15min=0, r60max=1, wild=0.85
+  learned on {'n': 1150, 'per_day': 6.4, 'won': 93.8, 'need': 89.1, 'mult': 1.13, 'cents': 4.7, 'lo': 3.3, 'hi': 6.1, 'usd_day': 3.46, 'z': 5.04}
+  main there {'n': 1497, 'per_day': 8.3, 'won': 83.0, 'need': 80.7, 'mult': 1.26, 'cents': 2.32, 'lo': 0.3, 'hi': 4.2, 'usd_day': 2.49, 'z': 2.29}
+
+all seed 1 luck=False tried 9161 in 209s  best fit 4.91 (main rule 1.79)
+  side=btc, hi=11, lo=10, cmin=0.5, cmax=1.0, zmin=1, r15min=0, r60max=1, simple=0.005
+  learned on {'n': 1427, 'per_day': 7.9, 'won': 92.0, 'need': 88.0, 'mult': 1.15, 'cents': 4.05, 'lo': 2.8, 'hi': 5.4, 'usd_day': 3.84, 'z': 4.71}
+  main there {'n': 1497, 'per_day': 8.3, 'won': 83.0, 'need': 80.7, 'mult': 1.26, 'cents': 2.32, 'lo': 0.3, 'hi': 4.2, 'usd_day': 2.49, 'z': 2.29}
+
+all seed 2 luck=False tried 9283 in 205s  best fit 4.56 (main rule 1.79)
+  side=favourite, hi=9, lo=5, cmin=0.95, cmax=1.0, zmax=3, r60min=-0.5, wild=1, simple=0.005
+  learned on {'n': 975, 'per_day': 5.4, 'won': 99.3, 'need': 96.6, 'mult': 1.04, 'cents': 2.64, 'lo': 2.1, 'hi': 3.1, 'usd_day': 1.48, 'z': 4.44}
+  main there {'n': 1497, 'per_day': 8.3, 'won': 83.0, 'need': 80.7, 'mult': 1.26, 'cents': 2.32, 'lo': 0.3, 'hi': 4.2, 'usd_day': 2.49, 'z': 2.29}
+
+all seed 3 luck=False tried 10159 in 229s  best fit 5.02 (main rule 1.79)
+  side=favourite, hi=11, lo=11, cmin=0.5, cmax=1.0, r1min=0, r15min=-0.5, r60max=1, rise=0.02, wild=0.7, simple=0.005
+  learned on {'n': 862, 'per_day': 4.8, 'won': 90.6, 'need': 84.5, 'mult': 1.21, 'cents': 6.11, 'lo': 4.2, 'hi': 7.9, 'usd_day': 3.75, 'z': 5.03}
+  main there {'n': 1497, 'per_day': 8.3, 'won': 83.0, 'need': 80.7, 'mult': 1.26, 'cents': 2.32, 'lo': 0.3, 'hi': 4.2, 'usd_day': 2.49, 'z': 2.29}
+
+all seed 4 luck=False tried 9231 in 200s  best fit 4.56 (main rule 1.79)
+  side=btc, hi=9, lo=5, cmin=0.95, cmax=1.0, zmax=3, r60min=-0.5, wild=1, simple=0.005
+  learned on {'n': 975, 'per_day': 5.4, 'won': 99.3, 'need': 96.6, 'mult': 1.04, 'cents': 2.64, 'lo': 2.1, 'hi': 3.1, 'usd_day': 1.48, 'z': 4.44}
+  main there {'n': 1497, 'per_day': 8.3, 'won': 83.0, 'need': 80.7, 'mult': 1.26, 'cents': 2.32, 'lo': 0.3, 'hi': 4.2, 'usd_day': 2.49, 'z': 2.29}
+
+all seed 5 luck=False tried 9439 in 124s  best fit 4.56 (main rule 1.79)
+  side=btc, hi=9, lo=5, cmin=0.95, cmax=1.0, zmax=3, r60min=-0.5, wild=1, simple=0.005
+  learned on {'n': 975, 'per_day': 5.4, 'won': 99.3, 'need': 96.6, 'mult': 1.04, 'cents': 2.64, 'lo': 2.1, 'hi': 3.1, 'usd_day': 1.48, 'z': 4.44}
+  main there {'n': 1497, 'per_day': 8.3, 'won': 83.0, 'need': 80.7, 'mult': 1.26, 'cents': 2.32, 'lo': 0.3, 'hi': 4.2, 'usd_day': 2.49, 'z': 2.29}

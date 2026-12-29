@@ -1,0 +1,309 @@
+{
+ "markets": 8340,
+ "results": {
+  "Main rule, Normal": {
+   "rule": {
+    "zmin": 1,
+    "zmax": null,
+    "r1min": null,
+    "r1max": null,
+    "r5min": null,
+    "r5max": null,
+    "r15min": null,
+    "r15max": null,
+    "r60min": null,
+    "r60max": null,
+    "dip": null,
+    "rise": null,
+    "calm": null,
+    "wild": null,
+    "simple": null,
+    "trees": null,
+    "tight": null,
+    "cmin": 0.2,
+    "side": "btc",
+    "hi": 11,
+    "lo": 8,
+    "cmax": 0.833
+   },
+   "all": {
+    "n": 332,
+    "per_day": 3.7,
+    "won": 84.0,
+    "need": 82.0,
+    "mult": 1.24,
+    "cents": 2.08,
+    "lo": -2.6,
+    "hi": 6.3,
+    "usd_day": 1.0,
+    "z": 1.02
+   },
+   "months": {
+    "2026-04": {
+     "n": 79,
+     "per_day": 2.6,
+     "won": 83.5,
+     "need": 82.3,
+     "mult": 1.23,
+     "cents": 1.29,
+     "lo": -7.1,
+     "hi": 8.4,
+     "usd_day": 0.5,
+     "z": 0.35
+    },
+    "2026-05": {
+     "n": 138,
+     "per_day": 4.5,
+     "won": 81.2,
+     "need": 81.6,
+     "mult": 1.24,
+     "cents": -0.46,
+     "lo": -7.6,
+     "hi": 6.0,
+     "usd_day": -0.19,
+     "z": -0.1
+    },
+    "2026-06": {
+     "n": 115,
+     "per_day": 4.0,
+     "won": 87.8,
+     "need": 82.2,
+     "mult": 1.23,
+     "cents": 5.67,
+     "lo": -3.2,
+     "hi": 13.2,
+     "usd_day": 2.8,
+     "z": 1.56
+    }
+   }
+  },
+  "Tuned main (round 3)": {
+   "rule": {
+    "zmin": 1,
+    "zmax": null,
+    "r1min": null,
+    "r1max": 0,
+    "r5min": null,
+    "r5max": null,
+    "r15min": 0,
+    "r15max": null,
+    "r60min": null,
+    "r60max": 1,
+    "dip": null,
+    "rise": null,
+    "calm": null,
+    "wild": null,
+    "simple": null,
+    "trees": null,
+    "tight": null,
+    "cmin": 0.5,
+    "side": "btc",
+    "hi": 11,
+    "lo": 8,
+    "cmax": 0.98
+   },
+   "all": {
+    "n": 783,
+    "per_day": 8.7,
+    "won": 90.7,
+    "need": 90.4,
+    "mult": 1.12,
+    "cents": 0.26,
+    "lo": -1.7,
+    "hi": 2.2,
+    "usd_day": 0.25,
+    "z": 0.24
+   },
+   "months": {
+    "2026-04": {
+     "n": 261,
+     "per_day": 8.7,
+     "won": 89.7,
+     "need": 90.5,
+     "mult": 1.12,
+     "cents": -0.82,
+     "lo": -4.1,
+     "hi": 2.4,
+     "usd_day": -0.84,
+     "z": -0.46
+    },
+    "2026-05": {
+     "n": 277,
+     "per_day": 8.9,
+     "won": 88.4,
+     "need": 90.5,
+     "mult": 1.12,
+     "cents": -2.01,
+     "lo": -5.0,
+     "hi": 0.8,
+     "usd_day": -1.97,
+     "z": -1.08
+    },
+    "2026-06": {
+     "n": 245,
+     "per_day": 8.4,
+     "won": 94.3,
+     "need": 90.3,
+     "mult": 1.12,
+     "cents": 3.97,
+     "lo": 0.4,
+     "hi": 7.3,
+     "usd_day": 3.76,
+     "z": 2.03
+    }
+   }
+  },
+  "Wide-search winner (round 1)": {
+   "rule": {
+    "zmin": 1,
+    "zmax": null,
+    "r1min": null,
+    "r1max": 0,
+    "r5min": 0.5,
+    "r5max": null,
+    "r15min": 0,
+    "r15max": null,
+    "r60min": null,
+    "r60max": 1,
+    "dip": null,
+    "rise": null,
+    "calm": null,
+    "wild": 0.85,
+    "simple": null,
+    "trees": null,
+    "tight": null,
+    "cmin": 0.75,
+    "side": "btc",
+    "hi": 11,
+    "lo": 8,
+    "cmax": 0.98
+   },
+   "all": {
+    "n": 614,
+    "per_day": 6.8,
+    "won": 91.0,
+    "need": 90.4,
+    "mult": 1.12,
+    "cents": 0.61,
+    "lo": -1.8,
+    "hi": 3.0,
+    "usd_day": 0.48,
+    "z": 0.51
+   },
+   "months": {
+    "2026-04": {
+     "n": 209,
+     "per_day": 7.0,
+     "won": 90.9,
+     "need": 90.7,
+     "mult": 1.11,
+     "cents": 0.22,
+     "lo": -3.9,
+     "hi": 3.9,
+     "usd_day": 0.18,
+     "z": 0.11
+    },
+    "2026-05": {
+     "n": 213,
+     "per_day": 6.9,
+     "won": 89.2,
+     "need": 90.2,
+     "mult": 1.12,
+     "cents": -0.98,
+     "lo": -5.0,
+     "hi": 2.9,
+     "usd_day": -0.68,
+     "z": -0.42
+    },
+    "2026-06": {
+     "n": 192,
+     "per_day": 6.6,
+     "won": 93.2,
+     "need": 90.4,
+     "mult": 1.12,
+     "cents": 2.8,
+     "lo": -1.5,
+     "hi": 6.8,
+     "usd_day": 2.03,
+     "z": 1.24
+    }
+   }
+  },
+  "Main rule, Very eager (not a candidate)": {
+   "rule": {
+    "zmin": 0.5,
+    "zmax": null,
+    "r1min": null,
+    "r1max": null,
+    "r5min": null,
+    "r5max": null,
+    "r15min": null,
+    "r15max": null,
+    "r60min": null,
+    "r60max": null,
+    "dip": null,
+    "rise": null,
+    "calm": null,
+    "wild": null,
+    "simple": null,
+    "trees": null,
+    "tight": null,
+    "cmin": 0.2,
+    "side": "btc",
+    "hi": 11,
+    "lo": 8,
+    "cmax": 0.833
+   },
+   "all": {
+    "n": 4406,
+    "per_day": 49.0,
+    "won": 76.8,
+    "need": 77.8,
+    "mult": 1.31,
+    "cents": -0.94,
+    "lo": -2.1,
+    "hi": 0.2,
+    "usd_day": -6.18,
+    "z": -1.5
+   },
+   "months": {
+    "2026-04": {
+     "n": 1451,
+     "per_day": 48.4,
+     "won": 76.8,
+     "need": 78.2,
+     "mult": 1.3,
+     "cents": -1.44,
+     "lo": -3.4,
+     "hi": 0.5,
+     "usd_day": -8.88,
+     "z": -1.27
+    },
+    "2026-05": {
+     "n": 1512,
+     "per_day": 48.8,
+     "won": 75.0,
+     "need": 77.3,
+     "mult": 1.32,
+     "cents": -2.33,
+     "lo": -4.2,
+     "hi": -0.6,
+     "usd_day": -15.37,
+     "z": -2.16
+    },
+    "2026-06": {
+     "n": 1443,
+     "per_day": 49.8,
+     "won": 78.9,
+     "need": 77.8,
+     "mult": 1.31,
+     "cents": 1.01,
+     "lo": -0.9,
+     "hi": 2.9,
+     "usd_day": 6.43,
+     "z": 0.88
+    }
+   }
+  }
+ }
+}

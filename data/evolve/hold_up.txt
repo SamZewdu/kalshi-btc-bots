@@ -1,0 +1,30 @@
+Dec 2025 to Mar 2026 (new)           294 bets  won 84.0% needed 81.6%  +2.45c (-1.9 to +6.6)  chance it's a loser 12.2%  $+89, $+0.85/day  worst fall $57, losses in a row 2, longest without a new high 14 days, worst day $-26
+Apr to Jun (final exam)              332 bets  won 84.0% needed 82.0%  +2.08c (-2.6 to +6.3)  chance it's a loser 18.5%  $+90, $+1.02/day  worst fall $73, losses in a row 3, longest without a new high 64 days, worst day $-30
+Jun 30 to Nov, never-searched half   536 bets  won 83.2% needed 80.4%  +2.80c (-0.7 to +6.1)  chance it's a loser 5.7%  $+201, $+1.59/day  worst fall $73, losses in a row 4, longest without a new high 32 days, worst day $-41
+ALL FAIR TESTS TOGETHER             1162 bets  won 83.6% needed 81.1%  +2.50c (+0.1 to +4.7)  chance it's a loser 1.8%  $+381, $+1.18/day  worst fall $79, losses in a row 4, longest without a new high 90 days, worst day $-41
+Markets that helped pick the rule    961 bets  won 82.9% needed 80.9%  +2.05c (-0.2 to +4.4)  chance it's a loser 4.4%  $+249, $+1.39/day  worst fall $80, losses in a row 3, longest without a new high 36 days, worst day $-30
+EVERYTHING                          2123 bets  won 83.3% needed 81.0%  +2.30c (+0.7 to +3.9)  chance it's a loser 0.4%  $+630, $+1.68/day  worst fall $110, losses in a row 5, longest without a new high 90 days, worst day $-64
+
+by month
+  2025-12   46 bets, won 91.3% needed 80.6%, +10.7c, $+63
+  2026-01  103 bets, won 82.5% needed 81.3%, +1.2c, $+17
+  2026-02   66 bets, won 84.8% needed 82.4%, +2.4c, $+19
+  2026-03   79 bets, won 81.0% needed 81.8%, -0.7c, $-9
+  2026-04   79 bets, won 83.5% needed 82.3%, +1.3c, $+15
+  2026-05  138 bets, won 81.2% needed 81.6%, -0.5c, $-6
+  2026-06  122 bets, won 86.9% needed 82.2%, +4.7c, $+71
+  2026-07  192 bets, won 83.9% needed 81.0%, +2.9c, $+74
+  2026-08  336 bets, won 82.4% needed 80.0%, +2.5c, $+113
+  2026-09  356 bets, won 83.4% needed 80.2%, +3.3c, $+148
+  2026-10  240 bets, won 78.8% needed 80.7%, -2.0c, $-60
+  2026-11  206 bets, won 87.4% needed 81.8%, +5.6c, $+145
+  2026-12  160 bets, won 83.8% needed 81.7%, +2.0c, $+41
+
+one bet swings by 37c; to see 2.5c clearly (range above zero 80% of the time) takes about 1736 bets
+bets a day since October 7.0
+  next 50 bets, if the future is like the fair tests: behind 29% of the time, middle $+18, middle 90% $-41 to $+69, falls $150+ from a peak 0%
+  next 100 bets, if the future is like the fair tests: behind 24% of the time, middle $+35, middle 90% $-46 to $+107, falls $150+ from a peak 0%
+  next 200 bets, if the future is like the fair tests: behind 16% of the time, middle $+66, middle 90% $-46 to $+170, falls $150+ from a peak 1%
+  next 300 bets, if the future is like the fair tests: behind 11% of the time, middle $+99, middle 90% $-37 to $+227, falls $150+ from a peak 2%
+  next 600 bets, if the future is like the fair tests: behind 4% of the time, middle $+199, middle 90% $+8 to $+384, falls $150+ from a peak 5%
+  next 1000 bets, if the future is like the fair tests: behind 1% of the time, middle $+329, middle 90% $+85 to $+572, falls $150+ from a peak 10%

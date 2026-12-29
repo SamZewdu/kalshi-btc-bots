@@ -1,0 +1,25 @@
+25425 markets, 245207 looks, 2026-04-01 to 2026-12-27; average spread 1.06c
+
+Is the midpoint a fair value? midpoint band, looks, average midpoint, how often Up won
+  0.1-0.2   25241  15.0%  14.3%
+  0.2-0.3   27791  25.1%  24.0%
+  0.3-0.4   33209  35.1%  34.1%
+  0.4-0.5   37303  45.1%  44.0%
+  0.5-0.6   37461  54.9%  54.2%
+  0.6-0.7   32602  64.9%  64.7%
+  0.7-0.8   26875  74.9%  74.9%
+  0.8-0.9   24715  85.0%  85.5%
+buy Up at once, every look: -2.51c  (price over midpoint 0.53c, fee 1.43c)
+buy Down at once, every look: -1.40c  (price over midpoint 0.53c, fee 1.43c)
+
+rest a bid on both sides for a minute, hold what fills
+join best bid        past  filled   85% n=419101 per contract -1.58c (-1.64 to -1.52) | worth a minute later vs paid -1.53c | both filled 71% of looks, only one side: -11.86c | long -1.47 older -1.83
+join best bid        touch filled   98% n=482876 per contract +0.30c (+0.28 to +0.32) | worth a minute later vs paid +0.31c | both filled 97% of looks, only one side: -13.82c | long +0.37 older +0.16
+1c under midpoint    past  filled   77% n=379818 per contract -1.82c (-1.91 to -1.73) | worth a minute later vs paid -1.76c | both filled 55% of looks, only one side: -9.93c | long -1.70 older -2.09
+1c under midpoint    touch filled   86% n=421997 per contract -0.53c (-0.59 to -0.47) | worth a minute later vs paid -0.48c | both filled 72% of looks, only one side: -10.86c | long -0.46 older -0.66
+2c under midpoint    past  filled   70% n=345220 per contract -1.89c (-2.00 to -1.79) | worth a minute later vs paid -1.85c | both filled 42% of looks, only one side: -8.30c | long -1.73 older -2.25
+2c under midpoint    touch filled   77% n=379171 per contract -0.83c (-0.93 to -0.75) | worth a minute later vs paid -0.78c | both filled 55% of looks, only one side: -8.89c | long -0.71 older -1.09
+3c under midpoint    past  filled   64% n=314143 per contract -1.90c (-2.02 to -1.79) | worth a minute later vs paid -1.87c | both filled 31% of looks, only one side: -7.04c | long -1.74 older -2.25
+3c under midpoint    touch filled   70% n=344183 per contract -0.92c (-1.02 to -0.81) | worth a minute later vs paid -0.87c | both filled 42% of looks, only one side: -7.30c | long -0.75 older -1.27
+5c under midpoint    past  filled   53% n=258524 per contract -1.84c (-1.98 to -1.70) | worth a minute later vs paid -1.82c | both filled 17% of looks, only one side: -5.22c | long -1.66 older -2.24
+5c under midpoint    touch filled   58% n=283769 per contract -0.92c (-1.05 to -0.79) | worth a minute later vs paid -0.88c | both filled 23% of looks, only one side: -5.06c | long -0.74 older -1.30

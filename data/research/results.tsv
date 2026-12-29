@@ -1,0 +1,41 @@
+n	at	predict_score	predict_cents	settings_score	settings_cents	settings_usd_day	kept	what
+1	2026-12-28 18:05	0.000	0.000	1.131	2.249	2.314	predict+settings	Starting point: Kalshi's price and the Solo bot's rule
+2	2026-12-28 18:05	-0.129	0.000				no	Correct Kalshi's price for being too sure or not sure enough
+3	2026-12-28 18:05	1.912	0.629				predict	Add the distance, corrected for how far Kalshi runs from Coinbase
+4	2026-12-28 18:05	-0.703	-1.023				no	Add trends (what the AI suggestion uses today)
+5	2026-12-28 18:05	-0.740	2.580				no	Add the time of day
+6	2026-12-28 18:05	0.390	-1.122				no	Add how jumpy BTC is: past 15 min, hour, 4 hours, day
+7	2026-12-28 18:05	0.122	-1.496				no	Add where Kalshi last traded inside the minute's range, and the spread
+8	2026-12-28 18:05	0.021	0.296				no	Everything together
+9	2026-12-28 18:06	-16.058	0.326				no	A tree model that learns where Kalshi's price is off
+10	2026-12-28 18:06	0.496	-0.816				no	Corrected distance, taught on the latest 60 days only
+11	2026-12-28 18:06	0.959	0.404				no	Corrected distance alone, without the sureness fix
+12	2026-12-28 18:06	1.515	-0.002				no	Corrected distance, made to earn its say 10 times harder
+13	2026-12-28 18:06	1.311	1.432				no	Corrected distance plus how far Coinbase is from Bitstamp
+14	2026-12-28 18:06	0.913	-1.943				no	Corrected distance plus the last 1 and 5 minutes
+15	2026-12-28 18:06	0.444	-1.297				no	Corrected distance, measured with four different ideas of a normal move
+16	2026-12-28 18:06			1.360	2.502	2.454	settings	Solo's rule with the corrected distance
+17	2026-12-28 18:06	1.226	0.782				no	Corrected distance, taught apart for early, middle and late
+18	2026-12-28 18:06			-0.020	2.593	0.627	no	Solo's rule, corrected distance, needs 1.25 normal moves
+19	2026-12-28 18:06			0.421	0.955	2.312	no	Solo's rule, corrected distance, needs 0.85 normal moves
+20	2026-12-28 18:06			1.006	2.433	2.062	no	Solo's rule, only when the plain and corrected distance both pass
+21	2026-12-28 18:06	-1.762	0.353				no	Gentle tree model on top of the corrected distance
+22	2026-12-28 18:06			0.842	2.262	1.901	no	Solo's rule, only when the predictions also see a profit
+23	2026-12-28 18:06			0.569	2.096	1.584	no	Solo's rule with a normal move averaged over the past 15 min, hour and 4 hours
+24	2026-12-28 18:06			1.271	1.875	2.717	no	Solo's rule from 13 minutes left to 6
+25	2026-12-28 18:07	0.859	1.748				no	Kept prediction without the size of the correction
+26	2026-12-28 18:07	1.572	2.748				no	Kept prediction, made to earn its say 5 times harder
+27	2026-12-28 18:07	2.251	3.121				predict	Kept prediction plus how far Coinbase is from Bitstamp
+28	2026-12-28 18:07			1.271	1.875	2.717	no	Kept settings, from 13 minutes left to 6
+29	2026-12-28 18:07	1.795	0.424				no	Kept prediction plus Kalshi's own last-minute move
+30	2026-12-28 18:07	1.711	0.572				no	Average of the three best predictions
+31	2026-12-28 18:07			1.758	2.399	3.030	settings	Kept settings, from 12 minutes left to 7
+32	2026-12-28 18:07			0.317	1.043	1.870	no	Kept settings, up to 87 cents
+33	2026-12-28 18:07			0.633	4.020	1.462	no	Kept settings, up to 80 cents
+34	2026-12-28 18:07			1.360	2.502	2.454	no	Kept settings, never under 60 cents
+35	2026-12-28 18:07			0.539	2.537	1.431	no	Kept settings, needs 1.1 normal moves
+36	2026-12-28 18:07			-0.972	0.629	0.167	no	Bet on the predictions alone when they beat the price by 2 cents
+37	2026-12-28 18:07			1.517	2.903	2.560	no	Kept settings, skip when BTC is much jumpier than its day
+38	2026-12-28 18:07			-1.970	0.038	0.212	no	Machine picks the settings itself each month from earlier months, 240 ways, steady ones preferred
+39	2026-12-28 18:08	2.251	3.121	1.758	2.399	3.030	settings	Both kept versions together, a repeat to check the scores match
+40	2026-12-28 18:08	2.251	3.121	1.758	2.399	3.030	no	Check after tidying: same as the kept version

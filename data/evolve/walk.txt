@@ -1,0 +1,108 @@
+
+2026-09 seed 0 luck=False tried 9389 in 101s  best fit 5.76 (main rule 1.82)
+  side=favourite, hi=11, lo=9, cmin=0.5, cmax=0.87, zmin=1, r60max=1, rise=0.02, trees=0.005
+  learned on {'n': 329, 'per_day': 5.2, 'won': 93.6, 'need': 84.0, 'mult': 1.21, 'cents': 9.64, 'lo': 7.3, 'hi': 12.0, 'usd_day': 6.15, 'z': 4.67}
+  main there {'n': 535, 'per_day': 8.5, 'won': 82.8, 'need': 80.4, 'mult': 1.27, 'cents': 2.44, 'lo': -1.5, 'hi': 6.0, 'usd_day': 2.82, 'z': 1.49}
+  NEXT MONTH {'n': 174, 'per_day': 5.8, 'won': 86.8, 'need': 85.0, 'mult': 1.19, 'cents': 1.79, 'lo': -3.9, 'hi': 7.7, 'usd_day': 1.31, 'z': 0.68}
+  COMMITTEE {'n': 174, 'per_day': 5.8, 'won': 86.8, 'need': 85.0, 'mult': 1.19, 'cents': 1.79, 'lo': -3.9, 'hi': 7.7, 'usd_day': 1.31, 'z': 0.68}
+  main there {'n': 356, 'per_day': 11.9, 'won': 83.4, 'need': 80.2, 'mult': 1.27, 'cents': 3.28, 'lo': 0.3, 'hi': 6.5, 'usd_day': 4.92, 'z': 1.51}
+  miss {'kalshi': 0.1582, 'simple': 0.1584, 'trees': 0.1587}
+
+2026-09 seed 1 luck=False tried 10131 in 103s  best fit 6.08 (main rule 1.82)
+  side=btc, hi=11, lo=9, cmin=0.65, cmax=0.93, zmin=0.75, r1min=0, r15min=-1, trees=0.015
+  learned on {'n': 592, 'per_day': 9.4, 'won': 91.9, 'need': 84.3, 'mult': 1.21, 'cents': 7.58, 'lo': 5.1, 'hi': 9.9, 'usd_day': 8.67, 'z': 4.96}
+  main there {'n': 535, 'per_day': 8.5, 'won': 82.8, 'need': 80.4, 'mult': 1.27, 'cents': 2.44, 'lo': -1.5, 'hi': 6.0, 'usd_day': 2.82, 'z': 1.49}
+  NEXT MONTH {'n': 342, 'per_day': 11.4, 'won': 88.6, 'need': 84.1, 'mult': 1.21, 'cents': 4.54, 'lo': 0.9, 'hi': 8.1, 'usd_day': 6.3, 'z': 2.24}
+  COMMITTEE {'n': 328, 'per_day': 10.9, 'won': 88.1, 'need': 83.7, 'mult': 1.21, 'cents': 4.38, 'lo': 0.8, 'hi': 7.9, 'usd_day': 5.94, 'z': 2.13}
+  main there {'n': 356, 'per_day': 11.9, 'won': 83.4, 'need': 80.2, 'mult': 1.27, 'cents': 3.28, 'lo': 0.3, 'hi': 6.5, 'usd_day': 4.92, 'z': 1.51}
+  miss {'kalshi': 0.1582, 'simple': 0.1584, 'trees': 0.1587}
+
+2026-09 seed 2 luck=False tried 10126 in 101s  best fit 6.08 (main rule 1.82)
+  side=favourite, hi=11, lo=9, cmin=0.65, cmax=0.93, zmin=0.75, r1min=0, r15min=-1, trees=0.015
+  learned on {'n': 592, 'per_day': 9.4, 'won': 91.9, 'need': 84.3, 'mult': 1.21, 'cents': 7.58, 'lo': 5.1, 'hi': 9.9, 'usd_day': 8.67, 'z': 4.96}
+  main there {'n': 535, 'per_day': 8.5, 'won': 82.8, 'need': 80.4, 'mult': 1.27, 'cents': 2.44, 'lo': -1.5, 'hi': 6.0, 'usd_day': 2.82, 'z': 1.49}
+  NEXT MONTH {'n': 342, 'per_day': 11.4, 'won': 88.6, 'need': 84.1, 'mult': 1.21, 'cents': 4.54, 'lo': 0.9, 'hi': 8.1, 'usd_day': 6.3, 'z': 2.24}
+  COMMITTEE {'n': 321, 'per_day': 10.7, 'won': 87.9, 'need': 83.6, 'mult': 1.22, 'cents': 4.26, 'lo': 0.4, 'hi': 8.1, 'usd_day': 5.62, 'z': 2.03}
+  main there {'n': 356, 'per_day': 11.9, 'won': 83.4, 'need': 80.2, 'mult': 1.27, 'cents': 3.28, 'lo': 0.3, 'hi': 6.5, 'usd_day': 4.92, 'z': 1.51}
+  miss {'kalshi': 0.1582, 'simple': 0.1584, 'trees': 0.1587}
+
+2026-10 seed 0 luck=False tried 9623 in 134s  best fit 5.95 (main rule 2.44)
+  side=btc, hi=10, lo=9, cmin=0.4, cmax=0.95, zmin=0.75, r5min=1, trees=0
+  learned on {'n': 1501, 'per_day': 16.1, 'won': 90.7, 'need': 86.3, 'mult': 1.18, 'cents': 4.4, 'lo': 2.7, 'hi': 5.9, 'usd_day': 8.6, 'z': 4.92}
+  main there {'n': 891, 'per_day': 9.6, 'won': 83.1, 'need': 80.3, 'mult': 1.27, 'cents': 2.77, 'lo': 0.1, 'hi': 5.3, 'usd_day': 3.5, 'z': 2.11}
+  NEXT MONTH {'n': 521, 'per_day': 16.8, 'won': 86.0, 'need': 86.7, 'mult': 1.17, 'cents': -0.76, 'lo': -3.7, 'hi': 2.1, 'usd_day': -1.77, 'z': -0.58}
+  COMMITTEE {'n': 498, 'per_day': 16.1, 'won': 85.7, 'need': 86.4, 'mult': 1.17, 'cents': -0.64, 'lo': -3.7, 'hi': 2.4, 'usd_day': -1.5, 'z': -0.5}
+  main there {'n': 240, 'per_day': 7.7, 'won': 78.8, 'need': 80.7, 'mult': 1.26, 'cents': -1.97, 'lo': -6.8, 'hi': 2.8, 'usd_day': -1.94, 'z': -0.76}
+  miss {'kalshi': 0.1573, 'simple': 0.1576, 'trees': 0.1577}
+
+2026-10 seed 1 luck=False tried 9520 in 135s  best fit 6.25 (main rule 2.44)
+  side=favourite, hi=11, lo=9, cmin=0.5, cmax=1.0, zmin=1, r1min=-1, r60max=1, wild=0.85, simple=0.01
+  learned on {'n': 745, 'per_day': 8.0, 'won': 94.0, 'need': 87.4, 'mult': 1.16, 'cents': 6.54, 'lo': 4.5, 'hi': 8.3, 'usd_day': 6.29, 'z': 5.36}
+  main there {'n': 891, 'per_day': 9.6, 'won': 83.1, 'need': 80.3, 'mult': 1.27, 'cents': 2.77, 'lo': 0.1, 'hi': 5.3, 'usd_day': 3.5, 'z': 2.11}
+  NEXT MONTH {'n': 284, 'per_day': 9.2, 'won': 89.4, 'need': 88.2, 'mult': 1.15, 'cents': 1.26, 'lo': -2.2, 'hi': 4.6, 'usd_day': 1.26, 'z': 0.6}
+  COMMITTEE {'n': 284, 'per_day': 9.2, 'won': 89.4, 'need': 88.2, 'mult': 1.15, 'cents': 1.26, 'lo': -2.2, 'hi': 4.6, 'usd_day': 1.26, 'z': 0.6}
+  main there {'n': 240, 'per_day': 7.7, 'won': 78.8, 'need': 80.7, 'mult': 1.26, 'cents': -1.97, 'lo': -6.8, 'hi': 2.8, 'usd_day': -1.94, 'z': -0.76}
+  miss {'kalshi': 0.1573, 'simple': 0.1576, 'trees': 0.1577}
+
+2026-10 seed 2 luck=False tried 9783 in 140s  best fit 5.97 (main rule 2.44)
+  side=favourite, hi=11, lo=8, cmin=0.55, cmax=0.87, r5min=1, r15min=1, r60max=1, trees=0.005
+  learned on {'n': 512, 'per_day': 5.5, 'won': 90.4, 'need': 81.5, 'mult': 1.25, 'cents': 8.94, 'lo': 6.5, 'hi': 11.2, 'usd_day': 6.26, 'z': 5.13}
+  main there {'n': 891, 'per_day': 9.6, 'won': 83.1, 'need': 80.3, 'mult': 1.27, 'cents': 2.77, 'lo': 0.1, 'hi': 5.3, 'usd_day': 3.5, 'z': 2.11}
+  NEXT MONTH {'n': 194, 'per_day': 6.3, 'won': 76.8, 'need': 82.0, 'mult': 1.24, 'cents': -5.16, 'lo': -10.7, 'hi': 0.3, 'usd_day': -4.08, 'z': -1.85}
+  COMMITTEE {'n': 194, 'per_day': 6.3, 'won': 76.8, 'need': 82.0, 'mult': 1.24, 'cents': -5.16, 'lo': -10.7, 'hi': 0.3, 'usd_day': -4.08, 'z': -1.85}
+  main there {'n': 240, 'per_day': 7.7, 'won': 78.8, 'need': 80.7, 'mult': 1.26, 'cents': -1.97, 'lo': -6.8, 'hi': 2.8, 'usd_day': -1.94, 'z': -0.76}
+  miss {'kalshi': 0.1573, 'simple': 0.1576, 'trees': 0.1577}
+
+2026-11 seed 0 luck=False tried 10306 in 182s  best fit 4.78 (main rule 1.03)
+  side=favourite, hi=11, lo=6, cmin=0.85, cmax=0.98, zmax=1.5, r1max=0.5, r5min=1, r60min=-1, r60max=1, calm=1, trees=0, tight=0.0101
+  learned on {'n': 328, 'per_day': 2.6, 'won': 97.6, 'need': 89.5, 'mult': 1.13, 'cents': 8.11, 'lo': 6.4, 'hi': 9.5, 'usd_day': 2.42, 'z': 4.64}
+  main there {'n': 1131, 'per_day': 9.1, 'won': 82.1, 'need': 80.4, 'mult': 1.27, 'cents': 1.76, 'lo': -0.5, 'hi': 4.0, 'usd_day': 2.14, 'z': 1.53}
+  NEXT MONTH {'n': 118, 'per_day': 3.9, 'won': 86.4, 'need': 89.8, 'mult': 1.12, 'cents': -3.35, 'lo': -8.9, 'hi': 1.9, 'usd_day': -1.49, 'z': -1.17}
+  COMMITTEE {'n': 333, 'per_day': 11.1, 'won': 89.5, 'need': 89.5, 'mult': 1.13, 'cents': -0.03, 'lo': -3.2, 'hi': 3.0, 'usd_day': -0.01, 'z': -0.0}
+  main there {'n': 206, 'per_day': 6.9, 'won': 87.4, 'need': 81.8, 'mult': 1.24, 'cents': 5.59, 'lo': 0.3, 'hi': 10.3, 'usd_day': 4.83, 'z': 2.06}
+  miss {'kalshi': 0.1587, 'simple': 0.1589, 'trees': 0.1594}
+
+2026-11 seed 1 luck=False tried 9088 in 166s  best fit 4.56 (main rule 1.03)
+  side=btc, hi=7, lo=6, cmin=0.9, cmax=1.0, zmin=0.75, r15min=0, r60min=-1, trees=0
+  learned on {'n': 1863, 'per_day': 15.0, 'won': 96.8, 'need': 94.5, 'mult': 1.06, 'cents': 2.29, 'lo': 1.4, 'hi': 3.1, 'usd_day': 3.68, 'z': 4.23}
+  main there {'n': 1131, 'per_day': 9.1, 'won': 82.1, 'need': 80.4, 'mult': 1.27, 'cents': 1.76, 'lo': -0.5, 'hi': 4.0, 'usd_day': 2.14, 'z': 1.53}
+  NEXT MONTH {'n': 457, 'per_day': 15.2, 'won': 93.0, 'need': 94.2, 'mult': 1.07, 'cents': -1.25, 'lo': -3.2, 'hi': 0.7, 'usd_day': -2.06, 'z': -1.12}
+  COMMITTEE {'n': 457, 'per_day': 15.2, 'won': 93.0, 'need': 94.2, 'mult': 1.07, 'cents': -1.25, 'lo': -3.2, 'hi': 0.7, 'usd_day': -2.06, 'z': -1.12}
+  main there {'n': 206, 'per_day': 6.9, 'won': 87.4, 'need': 81.8, 'mult': 1.24, 'cents': 5.59, 'lo': 0.3, 'hi': 10.3, 'usd_day': 4.83, 'z': 2.06}
+  miss {'kalshi': 0.1587, 'simple': 0.1589, 'trees': 0.1594}
+
+2026-11 seed 2 luck=False tried 9624 in 168s  best fit 5.06 (main rule 1.03)
+  side=btc, hi=10, lo=9, cmin=0.85, cmax=0.98, zmin=0.75, r1max=0, r15min=0, r60min=0, r60max=1, rise=0.02
+  learned on {'n': 373, 'per_day': 3.0, 'won': 98.1, 'need': 90.7, 'mult': 1.11, 'cents': 7.45, 'lo': 6.0, 'hi': 8.8, 'usd_day': 2.51, 'z': 4.83}
+  main there {'n': 1131, 'per_day': 9.1, 'won': 82.1, 'need': 80.4, 'mult': 1.27, 'cents': 1.76, 'lo': -0.5, 'hi': 4.0, 'usd_day': 2.14, 'z': 1.53}
+  NEXT MONTH {'n': 100, 'per_day': 3.3, 'won': 94.0, 'need': 91.3, 'mult': 1.1, 'cents': 2.66, 'lo': -2.8, 'hi': 6.9, 'usd_day': 0.97, 'z': 0.91}
+  COMMITTEE {'n': 131, 'per_day': 4.4, 'won': 92.4, 'need': 91.1, 'mult': 1.11, 'cents': 1.25, 'lo': -3.0, 'hi': 5.0, 'usd_day': 0.56, 'z': 0.45}
+  main there {'n': 206, 'per_day': 6.9, 'won': 87.4, 'need': 81.8, 'mult': 1.24, 'cents': 5.59, 'lo': 0.3, 'hi': 10.3, 'usd_day': 4.83, 'z': 2.06}
+  miss {'kalshi': 0.1587, 'simple': 0.1589, 'trees': 0.1594}
+
+2026-12 seed 0 luck=False tried 9945 in 201s  best fit 4.98 (main rule 1.69)
+  side=favourite, hi=10, lo=6, cmin=0.85, cmax=1.0, zmin=1, r1max=0.5, r60max=1, simple=0.005
+  learned on {'n': 1404, 'per_day': 9.1, 'won': 95.9, 'need': 92.7, 'mult': 1.09, 'cents': 3.26, 'lo': 2.2, 'hi': 4.3, 'usd_day': 3.27, 'z': 4.58}
+  main there {'n': 1337, 'per_day': 8.7, 'won': 82.9, 'need': 80.6, 'mult': 1.26, 'cents': 2.35, 'lo': 0.2, 'hi': 4.3, 'usd_day': 2.66, 'z': 2.19}
+  NEXT MONTH {'n': 224, 'per_day': 8.3, 'won': 93.3, 'need': 93.4, 'mult': 1.08, 'cents': -0.14, 'lo': -2.7, 'hi': 2.3, 'usd_day': -0.18, 'z': -0.12}
+  COMMITTEE {'n': 233, 'per_day': 8.6, 'won': 93.6, 'need': 93.5, 'mult': 1.08, 'cents': 0.07, 'lo': -2.4, 'hi': 2.3, 'usd_day': 0.02, 'z': 0.01}
+  main there {'n': 160, 'per_day': 5.9, 'won': 83.8, 'need': 81.7, 'mult': 1.24, 'cents': 2.01, 'lo': -2.9, 'hi': 7.1, 'usd_day': 1.5, 'z': 0.65}
+  miss {'kalshi': 0.1579, 'simple': 0.1578, 'trees': 0.158}
+
+2026-12 seed 1 luck=False tried 9263 in 140s  best fit 3.84 (main rule 1.69)
+  side=favourite, hi=11, lo=6, cmin=0.9, cmax=0.93, zmin=0.75, r1max=0, r60min=-1
+  learned on {'n': 1213, 'per_day': 7.9, 'won': 94.9, 'need': 92.0, 'mult': 1.09, 'cents': 2.85, 'lo': 1.5, 'hi': 4.2, 'usd_day': 2.46, 'z': 3.57}
+  main there {'n': 1337, 'per_day': 8.7, 'won': 82.9, 'need': 80.6, 'mult': 1.26, 'cents': 2.35, 'lo': 0.2, 'hi': 4.3, 'usd_day': 2.66, 'z': 2.19}
+  NEXT MONTH {'n': 194, 'per_day': 7.2, 'won': 91.2, 'need': 92.1, 'mult': 1.09, 'cents': -0.83, 'lo': -4.5, 'hi': 2.5, 'usd_day': -0.67, 'z': -0.43}
+  COMMITTEE {'n': 197, 'per_day': 7.3, 'won': 91.4, 'need': 92.1, 'mult': 1.09, 'cents': -0.71, 'lo': -4.3, 'hi': 2.6, 'usd_day': -0.58, 'z': -0.37}
+  main there {'n': 160, 'per_day': 5.9, 'won': 83.8, 'need': 81.7, 'mult': 1.24, 'cents': 2.01, 'lo': -2.9, 'hi': 7.1, 'usd_day': 1.5, 'z': 0.65}
+  miss {'kalshi': 0.1579, 'simple': 0.1578, 'trees': 0.158}
+
+2026-12 seed 2 luck=False tried 9437 in 131s  best fit 4.46 (main rule 1.69)
+  side=favourite, hi=9, lo=8, cmin=0.75, cmax=1.0, r1max=-0.5, r5min=1, r15min=0, r60min=-1
+  learned on {'n': 677, 'per_day': 4.4, 'won': 94.5, 'need': 89.1, 'mult': 1.14, 'cents': 5.44, 'lo': 3.7, 'hi': 7.2, 'usd_day': 2.8, 'z': 4.49}
+  main there {'n': 1337, 'per_day': 8.7, 'won': 82.9, 'need': 80.6, 'mult': 1.26, 'cents': 2.35, 'lo': 0.2, 'hi': 4.3, 'usd_day': 2.66, 'z': 2.19}
+  NEXT MONTH {'n': 107, 'per_day': 4.0, 'won': 94.4, 'need': 89.8, 'mult': 1.13, 'cents': 4.63, 'lo': -0.2, 'hi': 8.5, 'usd_day': 2.24, 'z': 1.63}
+  COMMITTEE {'n': 106, 'per_day': 3.9, 'won': 94.3, 'need': 89.8, 'mult': 1.13, 'cents': 4.53, 'lo': -0.4, 'hi': 8.4, 'usd_day': 2.17, 'z': 1.59}
+  main there {'n': 160, 'per_day': 5.9, 'won': 83.8, 'need': 81.7, 'mult': 1.24, 'cents': 2.01, 'lo': -2.9, 'hi': 7.1, 'usd_day': 1.5, 'z': 0.65}
+  miss {'kalshi': 0.1579, 'simple': 0.1578, 'trees': 0.158}
