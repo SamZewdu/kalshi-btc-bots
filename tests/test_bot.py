@@ -506,6 +506,13 @@ def test_real_percent_stop_does_not_move_during_the_day(real):
     assert rm.press(dict(do="percent", bet=10, stop=25))["stop"] == 25 and rm.state()["held"]      # saving again doesn't forget today's losses
     balance(real, 180.9); assert rm.press(dict(do="percent", bet=10, stop=25))["stop"] == 50      # a $100 deposit counts once it is saved again
     (rm.DIR/"day.json").write_text('{"day": "2020-01-01", "worth": 9999}'); assert rm.state()["stop"] == 50
+def test_real_stop_can_start_over(real):
+    rm = real.rm; go = lambda: rm.press(dict(do="start_over")); assert "percentages" in go()["error"]; balance(real, 40); rm.press(dict(do="percent", bet=10, stop=30)); rm.copy("solo", main_bet("A", ago=3)); assert "still open" in go()["error"]
+    rm._change(real.sent[0]["client_order_id"], result="lost", confirmed="yes", pnl="-12", entered=main_bet(ago=2)["entered"]); balance(real, 28); assert rm.state()["held"]
+    s = go(); assert (s["stop"], s["counted"], s["today"], s["finished"], s["held"], s["percent"]) == (8.4, 0, -12, 1, "", (10, 30)) and s["reset"]
+    rm.copy("solo", main_bet("B") | dict(entered=(dt.datetime.now().astimezone()+dt.timedelta(seconds=1)).isoformat())); assert len(real.sent) == 2; rm._change(real.sent[1]["client_order_id"], result="lost", confirmed="yes", pnl="-8"); balance(real, 20); rm.refresh()
+    s = rm.state(); assert (s["stop"], s["counted"], s["today"]) == (8.4, -8, -20) and "8.4" in s["held"]; s = rm.press(dict(do="percent", bet=10, stop=30)); assert s["stop"] == 8.4 and s["held"]      # new losses count, also after saving again
+    real.cfg["real_money"]["max_loss_total"] = 19; assert "total loss" in rm.over_limit(rm.bets(), rm.settings(real.cfg), .1); d = rm._load("day.json"); (rm.DIR/"day.json").write_text(__import__("json").dumps(dict(d, day="2020-01-01"))); assert rm._reset() is None and rm.state()["counted"] == -20
 def test_real_percentages_need_a_known_balance(real):
     rm = real.rm; rm.press(dict(do="percent", bet=10, stop=30)); rm._now["at"] -= 300; assert "isn't known" in rm.state()["trouble"] and rm.state()["percent"] == (10, 30)
     with pytest.raises(ValueError): rm.copy("solo", main_bet())
