@@ -54,12 +54,12 @@ def test_backup_keeps_the_bets_and_nothing_private(tmp_path, monkeypatch):
     monkeypatch.setattr(mac, "ROOT", root)
     for k in ("user.name", "user.email"): run("git", "-C", str(root), "config", k, "x")
     (root/".gitignore").write_text("data/\n"); (root/"code.py").write_text("1"); run("git", "-C", str(root), "add", "-A"); run("git", "-C", str(root), "commit", "-qm", "code"); before = mac.head(), run("git", "-C", str(root), "status", "--porcelain")
-    for f in ("paper_trades.csv", "real/kalshi_trades.csv", "real/x.csv", "live.csv", "prices/a.csv"): (root/"data"/f).write_text(f)
+    for f in ("paper_trades.csv", "real/kalshi_trades.csv", "real/x.csv", "live.csv", "prices/a.csv", "evolve/study.txt", "research/results.tsv", "research/learn.parquet"): (root/"data"/f).parent.mkdir(exist_ok=True); (root/"data"/f).write_text(f)
     with pytest.raises(RuntimeError): mac.backup(str(far), lambda: False)
     assert mac.sh("git", "-C", str(far), "rev-parse", "-q", "--verify", mac.BRANCH).returncode      # nothing left while it wasn't private
     assert mac.backup(str(far), lambda: True) is True and mac.backup(str(far), lambda: True) is False
     (root/"data"/"paper_trades.csv").write_text("more"); assert mac.backup(str(far), lambda: True) is True
-    assert run("git", "-C", str(far), "ls-tree", "-r", "--name-only", mac.BRANCH).split() == ["data/paper_trades.csv", "data/prices/a.csv"] and run("git", "-C", str(far), "rev-list", "--count", mac.BRANCH) == "2"
+    assert run("git", "-C", str(far), "ls-tree", "-r", "--name-only", mac.BRANCH).split() == ["data/evolve/study.txt", "data/paper_trades.csv", "data/prices/a.csv", "data/research/results.tsv"] and run("git", "-C", str(far), "rev-list", "--count", mac.BRANCH) == "2"
     run("git", "clone", "-q", "-b", mac.BRANCH, str(far), str(back)); assert (back/"data"/"paper_trades.csv").read_text() == "more" and before == (mac.head(), run("git", "-C", str(root), "status", "--porcelain"))
     run("git", "-C", str(root), "update-ref", "-d", mac.MINE); (root/"data"/"paper_trades.csv").write_text("new Mac"); assert mac.backup(str(far), lambda: True) and run("git", "-C", str(far), "rev-list", "--count", mac.BRANCH) == "3"
 

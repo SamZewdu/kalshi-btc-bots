@@ -99,7 +99,7 @@ def keep():
         time.sleep(20)
 
 # ---- copies of the bets on GitHub
-KEEP = ["*_trades.csv", "rule_tests.csv", "limit_test.csv", "skipped_markets.csv", "chance_looks.csv", "ai_log.csv", "ai_indicators.csv", "eagerness.json", "view_markets.json", "prices/**/*"]      # in data/. Never data/real, which is Sam's own trading
+KEEP = ["*_trades.csv", "rule_tests.csv", "limit_test.csv", "skipped_markets.csv", "*_looks.csv", "ai_log.csv", "ai_indicators.csv", "eagerness.json", "view_markets.json", "prices/**/*", "evolve/*.txt", "evolve/*.json", "research/results.tsv", "research/exams.json", "research/versions/*.py"]      # in data/. The last five are what the research found. Never data/real, which is Sam's own trading
 REPO, BRANCH, MINE = "SamZewdu/kalshi-bots", "bets-backup", "refs/backup/bets"
 GH = next((p for p in ("/usr/local/bin/gh", "/opt/homebrew/bin/gh") if os.path.exists(p)), "gh")
 
