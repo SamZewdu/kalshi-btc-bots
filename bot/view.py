@@ -154,8 +154,15 @@ def track_source(key):
             try: add_price(m, key, feeds.source(key), now); m["sources_off"][key] = False
             except Exception as e:
                 m["sources_off"][key] = True; rest = feeds.told_to_wait(e)
+                if isinstance(e, feeds.Stuck): cut_flat(m, key)
                 if rest: pace = min(6, pace*2)      # it said we ask too often, so ask less often from now on
         time.sleep(rest or pace*(1 if not m else 2 if now-_asked[0] < 20 else 8))
+
+def cut_flat(m, key):
+    """Takes the flat end off a stuck exchange's line, so it stops where the price was last real."""
+    line = m["sources"][key]; n = len(line)
+    while n > 1 and line[n-2][1] == line[-1][1]: n -= 1
+    if n < len(line): m["sources"][key] = line[:n]
 
 def add_price(m, key, price, now):
     line = m["sources"][key]; since = line[-1][0] if line else m["close"]-900

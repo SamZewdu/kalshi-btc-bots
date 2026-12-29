@@ -24,18 +24,32 @@ _seen, _rest, _asking, _pool = {}, {}, {}, ThreadPoolExecutor(7)      # each exc
 
 # The exchanges whose order books make up Kalshi's Bitcoin price, from CF Benchmarks' list of 24 Aug 2026. Coinbase is the seventh.
 _mid = lambda bid, ask: (float(bid)+float(ask))/2
+class Stuck(Exception): """The exchange answers, but with an old price."""
+def _dated(j):
+    """Bullish says when its offers were last updated. On 28 Dec 2026 it sent the same ones for 29 minutes."""
+    if time.time()-float(j.get("timestamp", time.time()*1000))/1000 > 15: raise Stuck("its offers are old")
+    return True
+_same = {}      # each exchange's price now, since when, and Coinbase's price at that moment
+def moving(key, p):
+    """Raises Stuck if this price hasn't changed for 45 seconds while Coinbase moved $30 or more. In a quiet market a price can stand still for over a minute, and that's fine."""
+    now, cb = time.time(), _seen.get("coinbase", (None, 0)); cb = cb[0] if now-cb[1] < 30 else None; was = _same.get(key)
+    if not was or was[0] != p or was[2] is None: _same[key] = p, now if not was or was[0] != p else was[1], cb
+    elif cb and now-was[1] > 45 and abs(cb-was[2]) >= 30: raise Stuck("its price stopped moving")
 SOURCES = {"kraken": ("Kraken", "https://api.kraken.com/0/public/Ticker?pair=XBTUSD", lambda j: _mid(*(next(iter(j["result"].values()))[k][0] for k in "ba"))),
            "bitstamp": ("Bitstamp", "https://www.bitstamp.net/api/v2/ticker/btcusd/", lambda j: _mid(j["bid"], j["ask"])),
            "gemini": ("Gemini", "https://api.gemini.com/v1/pubticker/btcusd", lambda j: _mid(j["bid"], j["ask"])),
            "cryptocom": ("Crypto.com", "https://api.crypto.com/exchange/v1/public/get-tickers?instrument_name=BTC_USD", lambda j: _mid(j["result"]["data"][0]["b"], j["result"]["data"][0]["k"])),
-           "bullish": ("Bullish", "https://api.exchange.bullish.com/trading-api/v1/markets/BTCUSD/orderbook/hybrid?depth=1", lambda j: _mid(j["bids"][0]["price"], j["asks"][0]["price"])),      # not /tick: on 28 Dec 2026 its best offers were often stuck about $150 off
+           "bullish": ("Bullish", "https://api.exchange.bullish.com/trading-api/v1/markets/BTCUSD/orderbook/hybrid?depth=1", lambda j: _dated(j) and _mid(j["bids"][0]["price"], j["asks"][0]["price"])),      # not /tick: on 28 Dec 2026 its best offers were often stuck about $150 off
            "lmax": ("LMAX Digital", "https://public-data-api.london-digital.lmax.com/v1/orderbook/btc-usd", lambda j: _mid(j["bids"][0]["price"], j["asks"][0]["price"]))}
 
 def source(key):
     """One exchange's price now: halfway between its best buy and sell offers."""
     _, url, price = SOURCES[key]
-    try: p = price(_get(url))
-    except Exception as e: _rest[key] = time.time()+told_to_wait(e); raise
+    try: p = price(_get(url)); moving(key, p)
+    except Exception as e:
+        _rest[key] = time.time()+told_to_wait(e)
+        if isinstance(e, Stuck): _seen.pop(key, None)      # so the middle price stops using it at once
+        raise
     _seen[key] = p, time.time(); return p
 
 def told_to_wait(e):

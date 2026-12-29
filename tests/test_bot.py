@@ -169,6 +169,20 @@ def test_kalshis_exchanges(monkeypatch, tmp_path):
     o = dict(ticker="T", target=100, close_ts=1000); m = view.new_market(o); view.add_price(m, "kraken", 101, 250); view.add_price(m, "kraken", 102, 252); view.add_price(m, "lmax", 103, 250)
     assert m["sources"]["kraken"] == [[160.0, 99.0], [250, 101], [252, 102]] and m["sources"]["lmax"] == [[250, 103]] and len(asked) == 2 and m["sources"]["gemini"] == []
     m["path"] = [[250, 104]]; view.keep_lines(m); again = view.new_market(o); assert again["sources"] == m["sources"] and again["path"] == m["path"] and view.new_market(dict(o, ticker="U"))["path"] == []
+def test_stuck_exchange(monkeypatch):
+    """An exchange that keeps sending an old price is left out until it moves again. Standing still in a quiet market is fine."""
+    from bot import view, feeds; t = [1000.0]
+    for k in ("_seen", "_rest", "_same"): monkeypatch.setattr(feeds, k, {})
+    monkeypatch.setattr(feeds.time, "time", lambda: t[0]); ans = dict(bids=[dict(price="100")], asks=[dict(price="102")]); monkeypatch.setattr(feeds, "_get", lambda url, **p: ans)
+    def at(when, coinbase): t[0] = when; feeds._seen["coinbase"] = coinbase, when; return feeds.source("bullish")
+    assert at(1000, 500) == at(1040, 540) == at(1100, 520) == 101      # not long enough, then hardly moved
+    with pytest.raises(feeds.Stuck): at(1110, 535)
+    assert "bullish" not in feeds._seen
+    ans["bids"][0]["price"] = "104"; assert at(1112, 535) == 103 and at(1150, 535) == 103 and feeds._seen["bullish"][0] == 103
+    ans["timestamp"] = "1140000"
+    with pytest.raises(feeds.Stuck): at(1160, 535)
+    ans["timestamp"] = "1158000"; assert at(1160, 535) == 103
+    m = dict(sources=dict(bullish=[[1, 5], [2, 6], [3, 7], [4, 7], [5, 7]])); view.cut_flat(m, "bullish"); assert m["sources"]["bullish"] == [[1, 5], [2, 6], [3, 7]]; view.cut_flat(m, "bullish"); assert len(m["sources"]["bullish"]) == 3
 def test_eager_setting():
     """Unreadable or odd settings count as Normal, and only a real bot and setting can be saved."""
     assert set(eager.levels().values()) == {2}; eager.save("main", 4); assert eager.levels() == dict(main=4, chance=2, coinbase=2, late98=2, limit=2, dip=2, middle=2) and eager.name("main") == "Very eager" and eager.name("today") == "Normal"
