@@ -1,0 +1,108 @@
+
+MAIN RULE: 2098 bets, 2025-12-17 to 2026-12-26, won 83.3%, +2.29c a contract
+ by past hour's movement
+  calmest fifth    764 bets won 83.6% needed 80.4% +3.26c (+0.5 to +6.0) | oldest +6.5 older +2.5 long +2.7
+  2                498 bets won 83.7% needed 80.9% +2.88c (-0.3 to +5.9) | oldest -2.6 older +0.1 long +4.4
+  3                362 bets won 80.4% needed 81.4% -0.97c (-4.9 to +2.9) | oldest -4.8 older -1.8 long -0.2
+  4                292 bets won 84.6% needed 81.7% +2.91c (-1.8 to +7.1) | oldest +7.3 older +5.8 long +1.2
+  jumpiest fifth   182 bets won 84.1% needed 81.9% +2.12c (-2.9 to +6.9) | oldest -2.0 older +3.3 long +2.6
+ by past 5 minutes' movement
+  calmest fifth    253 bets won 83.4% needed 79.6% +3.79c (-0.6 to +7.8) | oldest -1.1 older -1.9 long +5.5
+  2                365 bets won 83.0% needed 80.4% +2.61c (-1.4 to +6.4) | oldest +8.3 older +0.5 long +1.8
+  3                433 bets won 82.4% needed 81.1% +1.39c (-2.7 to +4.9) | oldest +2.6 older -0.6 long +1.7
+  4                477 bets won 83.2% needed 81.2% +2.02c (-1.1 to +5.1) | oldest +4.3 older +5.3 long +0.8
+  jumpiest fifth   570 bets won 84.0% needed 81.7% +2.33c (-0.9 to +5.4) | oldest -1.4 older +2.2 long +3.2
+ by 5 minutes against the hour
+  calmest fifth     40 bets won 82.5% needed 78.6% +3.86c (-6.9 to +13.8) | oldest -6.8 older +8.5 long +3.3
+  2                 83 bets won 83.1% needed 81.0% +2.16c (-5.9 to +9.9) | oldest -0.3 older +2.5 long +2.5
+  3                235 bets won 83.8% needed 81.1% +2.71c (-2.0 to +7.2) | oldest +0.4 older -2.8 long +4.0
+  4                567 bets won 83.2% needed 80.8% +2.49c (-0.6 to +5.6) | oldest +5.2 older +0.6 long +2.4
+  jumpiest fifth  1173 bets won 83.2% needed 81.1% +2.07c (-0.1 to +4.1) | oldest +1.9 older +2.6 long +2.0
+ by biggest minute of the hour
+  calmest fifth    452 bets won 80.5% needed 81.4% -0.87c (-4.9 to +2.7) | oldest -7.6 older +2.1 long -0.1
+  2                435 bets won 83.4% needed 81.0% +2.40c (-1.1 to +5.7) | oldest +5.4 older -6.7 long +4.0
+  3                463 bets won 83.8% needed 80.5% +3.30c (-0.0 to +6.5) | oldest +0.5 older +4.0 long +3.6
+  4                420 bets won 84.5% needed 81.0% +3.54c (+0.1 to +7.0) | oldest +4.7 older +3.8 long +3.3
+  jumpiest fifth   328 bets won 84.5% needed 81.0% +3.47c (-0.3 to +7.2) | oldest +12.4 older +8.8 long +0.6
+ by past day's movement
+  calmest fifth    528 bets won 84.8% needed 80.5% +4.32c (+1.0 to +7.5) | oldest +2.9 older -1.4 long +6.0
+  2                500 bets won 81.6% needed 80.6% +0.96c (-2.0 to +4.0) | oldest +2.6 older +1.0 long +0.6
+  3                428 bets won 82.9% needed 81.0% +1.93c (-1.6 to +5.3) | oldest +6.2 older -1.9 long +1.9
+  4                361 bets won 83.7% needed 81.4% +2.22c (-2.4 to +6.5) | oldest +7.2 older +3.8 long +1.0
+  jumpiest fifth   281 bets won 83.3% needed 81.8% +1.48c (-2.7 to +5.7) | oldest -5.8 older +9.9 long +1.3
+
+ BET SIZES, all scaled so the same total is bet as at $10 each. diff = cents earned per $1 bet, against the same bet every time
+ by past hour's movement
+  same bet every time                                  $ +618 worst fall $ 110 worst day $ -64
+  skip the jumpiest fifth                              $ +623 worst fall $ 128 (typical in shuffled order $132) worst day $ -77 | diff +0.02c (-0.52 to +0.58) | bets kept 91% | oldest +0.5 older -0.3 long -0.0
+  skip the jumpiest third                              $ +574 worst fall $ 182 (typical in shuffled order $151) worst day $ -73 | diff -0.21c (-1.13 to +0.73) | bets kept 83% | oldest -0.2 older -1.3 long +0.0
+  half in the jumpiest third, 1.5x in the calmest      $ +654 worst fall $ 152 (typical in shuffled order $131) worst day $ -58 | diff +0.17c (-0.48 to +0.82) | bets kept 100% | oldest +0.7 older -0.5 long +0.2
+  sliding: 2x at the calmest to 0 at the jumpiest      $ +667 worst fall $ 180 (typical in shuffled order $138) worst day $ -59 | diff +0.23c (-0.65 to +1.14) | bets kept 100% | oldest +1.2 older -0.9 long +0.3
+  the opposite: 0 at the calmest to 2x at the jumpiest $ +530 worst fall $ 107 (typical in shuffled order $176) worst day $-100 | diff -0.42c (-2.02 to +1.16) | bets kept 100% | oldest -2.2 older +1.6 long -0.5
+ by past 5 minutes' movement
+  skip the jumpiest fifth                              $ +620 worst fall $ 177 (typical in shuffled order $159) worst day $ -64 | diff +0.01c (-1.25 to +1.24) | bets kept 73% | oldest +1.9 older -0.3 long -0.3
+  skip the jumpiest third                              $ +617 worst fall $ 190 (typical in shuffled order $180) worst day $ -55 | diff -0.00c (-1.73 to +1.69) | bets kept 59% | oldest +1.8 older -1.2 long -0.1
+  half in the jumpiest third, 1.5x in the calmest      $ +617 worst fall $ 153 (typical in shuffled order $149) worst day $ -53 | diff -0.00c (-0.90 to +0.87) | bets kept 100% | oldest +0.9 older -0.7 long -0.0
+  sliding: 2x at the calmest to 0 at the jumpiest      $ +699 worst fall $ 173 (typical in shuffled order $152) worst day $ -54 | diff +0.39c (-0.89 to +1.73) | bets kept 100% | oldest +1.0 older -0.8 long +0.5
+  the opposite: 0 at the calmest to 2x at the jumpiest $ +557 worst fall $  83 (typical in shuffled order $148) worst day $ -75 | diff -0.29c (-1.24 to +0.68) | bets kept 100% | oldest -0.8 older +0.6 long -0.4
+ by 5 minutes against the hour
+  skip the jumpiest fifth                              $ +694 worst fall $ 170 (typical in shuffled order $216) worst day $ -96 | diff +0.36c (-1.94 to +2.70) | bets kept 44% | oldest +0.7 older -1.5 long +0.7
+  skip the jumpiest third                              $ +565 worst fall $ 193 (typical in shuffled order $338) worst day $ -93 | diff -0.25c (-3.60 to +3.09) | bets kept 24% | oldest -1.3 older -1.7 long +0.3
+  half in the jumpiest third, 1.5x in the calmest      $ +624 worst fall $ 100 (typical in shuffled order $141) worst day $ -68 | diff +0.03c (-0.73 to +0.80) | bets kept 100% | oldest -0.4 older -0.2 long +0.2
+  sliding: 2x at the calmest to 0 at the jumpiest      $ +619 worst fall $ 133 (typical in shuffled order $189) worst day $ -90 | diff +0.01c (-1.75 to +1.74) | bets kept 100% | oldest -1.3 older +0.2 long +0.2
+  the opposite: 0 at the calmest to 2x at the jumpiest $ +617 worst fall $ 128 (typical in shuffled order $129) worst day $ -56 | diff -0.00c (-0.50 to +0.50) | bets kept 100% | oldest +0.4 older -0.1 long -0.1
+ by biggest minute of the hour
+  skip the jumpiest fifth                              $ +566 worst fall $ 117 (typical in shuffled order $147) worst day $ -82 | diff -0.25c (-1.07 to +0.56) | bets kept 84% | oldest -2.6 older -1.4 long +0.5
+  skip the jumpiest third                              $ +486 worst fall $ 150 (typical in shuffled order $181) worst day $-101 | diff -0.63c (-1.83 to +0.60) | bets kept 71% | oldest -3.1 older -2.0 long +0.2
+  half in the jumpiest third, 1.5x in the calmest      $ +495 worst fall $ 155 (typical in shuffled order $158) worst day $ -88 | diff -0.59c (-1.36 to +0.17) | bets kept 100% | oldest -1.7 older -1.9 long -0.1
+  sliding: 2x at the calmest to 0 at the jumpiest      $ +411 worst fall $ 149 (typical in shuffled order $186) worst day $-101 | diff -0.98c (-2.01 to +0.05) | bets kept 100% | oldest -3.3 older -1.4 long -0.4
+  the opposite: 0 at the calmest to 2x at the jumpiest $ +846 worst fall $ 222 (typical in shuffled order $131) worst day $ -56 | diff +1.09c (-0.05 to +2.26) | bets kept 100% | oldest +3.6 older +1.5 long +0.5
+ by past day's movement
+  skip the jumpiest fifth                              $ +654 worst fall $ 140 (typical in shuffled order $132) worst day $ -74 | diff +0.17c (-0.59 to +0.97) | bets kept 87% | oldest +1.9 older -1.8 long +0.3
+  skip the jumpiest third                              $ +532 worst fall $ 191 (typical in shuffled order $159) worst day $ -84 | diff -0.41c (-1.54 to +0.75) | bets kept 76% | oldest +1.8 older -3.1 long -0.3
+  half in the jumpiest third, 1.5x in the calmest      $ +640 worst fall $ 161 (typical in shuffled order $134) worst day $ -59 | diff +0.10c (-0.64 to +0.83) | bets kept 100% | oldest +1.1 older -1.7 long +0.3
+  sliding: 2x at the calmest to 0 at the jumpiest      $ +725 worst fall $ 170 (typical in shuffled order $141) worst day $ -48 | diff +0.51c (-0.58 to +1.65) | bets kept 98% | oldest +1.5 older -2.4 long +1.0
+  the opposite: 0 at the calmest to 2x at the jumpiest $ +477 worst fall $ 109 (typical in shuffled order $171) worst day $ -90 | diff -0.67c (-2.07 to +0.76) | bets kept 98% | oldest -2.0 older +3.1 long -1.3
+  same bet, typical worst fall in shuffled order 123
+ how often it bets: share of markets by past hour's movement {'(-0.000997, 0.199]': 764, '(0.199, 0.399]': 497, '(0.399, 0.598]': 361, '(0.598, 0.798]': 290, '(0.798, 0.997]': 186}
+ how big a gap it needs, calmest and jumpiest fifth: $ 49 192
+
+LATE RULE: 2018 bets, 2025-12-16 to 2026-12-26, won 99.4%, +0.55c a contract
+ by past hour's movement
+  calmest fifth   6 bets
+  2                 41 bets won 100.0% needed 99.4% +0.62c (+0.5 to +0.8) | oldest +0.8 older +0.4 long +0.6
+  3                143 bets won 100.0% needed 99.3% +0.72c (+0.6 to +0.9) | oldest +1.2 older +0.3 long +0.6
+  4                394 bets won 99.2% needed 99.2% +0.00c (-0.9 to +0.7) | oldest -0.6 older +0.5 long +0.1
+  jumpiest fifth  1434 bets won 99.3% needed 98.6% +0.69c (+0.3 to +1.1) | oldest +1.2 older -0.2 long +0.9
+ by past 5 minutes' movement
+  calmest fifth   3 bets
+  2               14 bets
+  3                 67 bets won 100.0% needed 99.3% +0.74c (+0.6 to +1.0) | oldest +1.3 older +0.5 long +0.6
+  4                197 bets won 100.0% needed 99.0% +1.01c (+0.8 to +1.2) | oldest +1.5 older +0.7 long +0.7
+  jumpiest fifth  1737 bets won 99.3% needed 98.8% +0.49c (+0.1 to +0.8) | oldest +0.6 older -0.1 long +0.7
+ by 5 minutes against the hour
+  calmest fifth    110 bets won 100.0% needed 98.7% +1.27c (+1.0 to +1.5) | oldest +1.9 older +0.9 long +1.1
+  2                175 bets won 98.9% needed 98.7% +0.12c (-1.7 to +1.3) | oldest +1.7 older +1.0 long -0.8
+  3                276 bets won 100.0% needed 98.7% +1.29c (+1.1 to +1.5) | oldest +1.7 older +0.9 long +1.2
+  4                376 bets won 98.9% needed 98.7% +0.28c (-0.8 to +1.1) | oldest -1.9 older +1.0 long +1.2
+  jumpiest fifth  1081 bets won 99.4% needed 98.9% +0.46c (-0.1 to +0.9) | oldest +1.3 older -0.7 long +0.7
+ by biggest minute of the hour
+  calmest fifth    304 bets won 99.0% needed 98.7% +0.31c (-0.9 to +1.3) | oldest -0.3 older +0.9 long +0.4
+  2                310 bets won 99.4% needed 98.7% +0.65c (-0.4 to +1.4) | oldest +2.0 older -1.4 long +1.2
+  3                325 bets won 99.4% needed 98.7% +0.67c (-0.3 to +1.3) | oldest +0.6 older -0.5 long +1.2
+  4                416 bets won 98.8% needed 98.8% +0.02c (-1.0 to +0.9) | oldest +0.0 older -0.2 long +0.1
+  jumpiest fifth   663 bets won 99.8% needed 99.0% +0.89c (+0.5 to +1.1) | oldest +1.6 older +0.6 long +0.7
+ by past day's movement
+  calmest fifth    126 bets won 100.0% needed 99.2% +0.83c (+0.7 to +1.0) | oldest +1.4 older +0.6 long +0.6
+  2                318 bets won 99.7% needed 99.1% +0.56c (-0.2 to +1.0) | oldest +1.4 older +0.5 long -0.0
+  3                356 bets won 100.0% needed 99.1% +0.93c (+0.8 to +1.1) | oldest +1.8 older +0.6 long +0.7
+  4                372 bets won 99.2% needed 99.0% +0.24c (-0.8 to +1.0) | oldest +1.5 older -0.4 long +0.1
+  jumpiest fifth   846 bets won 98.9% needed 98.4% +0.49c (-0.1 to +1.0) | oldest -0.1 older -0.4 long +1.3
+
+THE VERY JUMPIEST, looked at after the results above
+  top 10% by past hour's movement         71 bets won 84.5% +2.72c (-5.2 to +9.9)
+  top 5% by past hour's movement         33 bets won 84.8% +3.01c (-10.8 to +14.5)
+  top 2% by past hour's movement         14 bets won 78.6% -3.57c (-32.4 to +17.8)
+  top 10% by past 5 minutes' movement    308 bets won 82.8% +1.16c (-3.1 to +5.1)
+  top 5% by past 5 minutes' movement    173 bets won 83.2% +1.66c (-3.9 to +7.0)
+  top 2% by past 5 minutes' movement     80 bets won 85.0% +3.13c (-5.5 to +10.5)
