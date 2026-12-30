@@ -448,6 +448,13 @@ def test_real_reasons_not_to_bet(real, monkeypatch):
     assert "slider" in why(1, eager="Very eager") and "too long" in why(2, ago=30); real.on["/portfolio/positions"] = (200, dict(market_positions=[dict(ticker="T3", position_fp="-4.00")])); assert "other side" in why(3)
     real.on["/portfolio/positions"] = (500, {}); assert "couldn't check" in why(4); real.on["/portfolio/positions"] = (200, dict(market_positions=[])); rm.switch(False); assert "switched off" in why(5)
     rm.switch(True); monkeypatch.setattr(rm, "stopped", lambda: True); assert "STOP" in why(6); assert not real.sent
+def test_real_follows_main_at_any_setting(real):
+    rm = real.rm; rm.press(dict(do="follow", bot="main")); go = lambda n, e: rm.copy("main", main_bet(f"E{n}", eager=e)); assert "stop at Normal" in go(0, "Eager")["why"] and not real.sent
+    real.cfg["real_money"]["most_eager_main"] = "Very eager"; assert go(1, "Very eager")["status"] == "filled" and real.sent[0]["price"] == "0.8100"      # same price limit as at Normal
+    rm.press(dict(do="follow", bot="dip")); assert "stop at Normal" in rm.copy("dip", main_bet("E3", eager="Eager"))["why"]
+    real.cfg["real_money"]["most_eager_main"] = "Wild"
+    with pytest.raises(ValueError): go(4, "Normal")
+    c = load_config()["real_money"]; assert (c["most_eager"], c["most_eager_main"]) == ("Normal", "Very eager")
 def test_real_daily_stop(real):
     rm = real.rm
     for n in range(2): rm.copy("solo", main_bet(f"L{n}")); rm._change(real.sent[-1]["client_order_id"], result="lost", confirmed="yes", pnl="-10.1")

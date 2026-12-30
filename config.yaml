@@ -37,6 +37,7 @@ real_money:                 # REAL bets on your own Kalshi account, copying the 
   # max_loss_total: 25      # the same, but over all days together. Remove the # in front to use it
   max_worse_cents: 1        # pays at most this much more per contract than the bot saw. Otherwise it buys less, or nothing
   most_eager: Normal        # no real bets while that bot's slider is more eager than this
+  most_eager_main: Very eager      # the same, for the Main bot only. Very eager = real bets follow it at any setting
 
 safety:
   max_quote_age_seconds: 5  # skip if Robinhood's price is older than this

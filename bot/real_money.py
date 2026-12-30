@@ -22,7 +22,7 @@ DIR = Path.home()/".kalshi-bots"
 SITE, API = "https://api.elections.kalshi.com", "/trade-api/v2"
 COLS = ["id", "bot", "ticker", "entered", "rule", "side", "bot_cost", "limit", "asked", "status", "why", "order_id", "contracts", "cost", "fee", "confirmed", "result", "settled_at", "pnl"]
 # status: sending (sent, or about to be, and the answer isn't known yet), filled, nothing (nobody sold at our price), refused, skipped, lost (never reached Kalshi)
-DEFAULTS = dict(max_worse_cents=1, most_eager="Normal", max_loss_total=None)
+DEFAULTS = dict(max_worse_cents=1, most_eager="Normal", most_eager_main=None, max_loss_total=None)
 FRESH, GIVE_UP, STALE, DEAREST = 5, 120, 180, Decimal(".99")      # seconds a bet stays worth copying; seconds before a missing order counts as never placed; seconds a balance is good enough to size a bet; never offers more than this
 BOTS, FIRST = ("solo", "main", "chance", "coinbase", "late98", "middle", "dip", "predict"), "solo"      # the ones it can follow. The limit test only guesses whether its offers would fill, so it isn't one
 MOVE_MONEY = "https://kalshi.com/account/exchange-indexes"
@@ -88,7 +88,8 @@ def _checked(cfg):
     if o["max_loss_total"] is not None and not number(o["max_loss_total"]): raise ValueError("max_loss_total has to be above 0")
     if o["dollars_per_bet"] > o["max_loss_per_day"]: raise ValueError("one real bet can't be bigger than the daily loss stop")
     if type(o["max_worse_cents"]) not in (int, float) or not 0 <= o["max_worse_cents"] <= 5: raise ValueError("max_worse_cents has to be 0 to 5")
-    if o["most_eager"] not in eager.NAMES: raise ValueError("most_eager has to be one of the slider's names")
+    o["most_eager_main"] = o["most_eager_main"] or o["most_eager"]      # the Main bot can have its own limit
+    if o["most_eager"] not in eager.NAMES or o["most_eager_main"] not in eager.NAMES: raise ValueError("most_eager and most_eager_main have to be one of the slider's names")
     return o
 
 def _load(name):
@@ -209,7 +210,8 @@ def copy(bot, t):
     cfg = load_config(); o = settings(cfg); limit = best_offer(t["cost"], t.get("rule") or bot, cfg, o, bot); body = order(str(uuid.uuid4()), t["ticker"], t["side"], limit, o["dollars_per_bet"]); n = float(body["count"])
     row = dict.fromkeys(COLS, "") | dict(id=body["client_order_id"], bot=bot, ticker=t["ticker"], entered=t["entered"], rule=t.get("rule") or bot, side=t["side"], bot_cost=t["cost"], limit=str(limit), asked=body["count"], status="sending")
     late = lambda: time.time()-feeds.iso(t["entered"]) > FRESH; why = None
-    if eager.NAMES.index(eager.at(t)) > eager.NAMES.index(o["most_eager"]): why = f"the bot's slider was at {eager.at(t)}, and real bets stop at {o['most_eager']}"
+    most = o["most_eager_main"] if bot == "main" else o["most_eager"]
+    if eager.NAMES.index(eager.at(t)) > eager.NAMES.index(most): why = f"the bot's slider was at {eager.at(t)}, and real bets stop at {most}"
     if not why:
         try: held = own_position(t["ticker"])
         except (Refused, requests.RequestException, ValueError, KeyError) as e: why = f"couldn't check your own bets first: {e if isinstance(e, Refused) else type(e).__name__}"
