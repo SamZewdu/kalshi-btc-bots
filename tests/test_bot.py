@@ -29,6 +29,41 @@ def test_gold_runs_once_per_market_and_settles(tmp_path, monkeypatch):
     monkeypatch.setattr(gold.time, "time", lambda: T[0]); monkeypatch.setattr(gold.time, "sleep", lambda s: None); monkeypatch.setattr(feeds, "open_market", lambda s: asked.append(s) or mk); monkeypatch.setattr(feeds, "kalshi_line", lambda t, since: gold_line(int(T[0]))); monkeypatch.setattr(feeds, "book", lambda t: dict(up=[(.75, 500)], down=[(.26, 500)])); monkeypatch.setattr(feeds, "result", lambda t: (None, None))
     gold.run(Stop()); rows = gold.ledger.read(gold.CSV); assert len(rows) == 1 and asked == ["KXGOLD15M"] and rows[0]["side"] == "up"; m, q = gold.known(); assert m["ticker"] == mk["ticker"] and q["gap_ok"] and q["price_ok"] and q["side"] == "up"
     monkeypatch.setattr(feeds, "result", lambda t: ("yes", 3510)); gold.settle(rows); assert rows[0]["result"] == "won" and rows[0]["pnl"] > 3 and "| 1 | 100.0%" in gold.PAGE.read_text(); T[0] = mk["close_ts"]+1; assert gold.known() == (None, None)
+def test_winners_counts_what_they_hold(monkeypatch):
+    from bot import winners as w; t = lambda side, out, n, tx="a", who="x": dict(side=side, outcome=out, size=n, price=.5, transaction_hash=tx, proxy_wallet=who, slug="btc-updown-15m-900")
+    assert w.profits([t("BUY", "Up", 10), t("SELL", "Up", 4), t("BUY", "Down", 10, who="y")], True) == {"x": 3, "y": -5} and [w.moved(t(*x, 5)) for x in (("BUY", "Up"), ("SELL", "Down"), ("SELL", "Up"), ("BUY", "Down"))] == [5, 5, -5, -5]
+    feed = {"x": [t("BUY", "Up", 3), t("BUY", "Up", 3)], "y": [t("SELL", "Up", 9)], "z": [t("BUY", "Up", 4)]}; asked = []
+    def ask(url, tries=6, **p):
+        if url == w.GAMMA: return [dict(conditionId="c")]
+        asked.append(p); return dict(data=feed[p["user"]], pagination=dict(next_cursor=None))
+    monkeypatch.setattr(w, "ask", ask); x = w.Watch(["x", "y", "z"], 900.); assert x.refresh() and x.net == {"x": 6, "y": -9, "z": 4} and x.count() == (1, 1)      # the same fill twice in one transaction counts twice, and 4 shares are too few
+    feed["x"].append(t("SELL", "Up", 20, "b")); assert x.refresh() and x.net["x"] == -14 and x.count() == (0, 2) and all(p["condition"] == "c" for p in asked) and asked[-1]["start"] > asked[0]["start"]
+    feed.pop("x"); feed.pop("y"); assert x.refresh() is False and x.net["x"] == -14      # too few answers: it doesn't decide
+def test_winners_are_the_steadiest_of_the_past_30_days(tmp_path, monkeypatch):
+    import pandas as pd; from bot import winners as w; monkeypatch.setattr(w, "DAYS", tmp_path); day = 20000; f = lambda d: tmp_path/f"{dt.date.fromordinal(719163+d)}.parquet"
+    rows = lambda who, n, p, swing=1.: [(i, who, p+(swing if i % 2 else -swing)) for i in range(n)]
+    for d in range(day-30, day): pd.DataFrame(rows("busy", 10, 1.)+rows("big", 10, 2., 50.)+rows("loser", 10, -1.)+rows("rare", 1, 500.), columns=["start", "wallet", "pnl"]).to_parquet(f(d))
+    pd.DataFrame(rows("tomorrow", 500, 99.), columns=["start", "wallet", "pnl"]).to_parquet(f(day)); assert w.rank(day) == [("busy", 300, 300), ("big", 600, 300)]
+    for d in range(day-30, day-27): f(d).unlink()
+    assert w.rank(day) == []
+def test_winners_bets_once_and_settles(tmp_path, monkeypatch):
+    import time; from bot import winners as w, feeds, view, real_money; T = [time.time()//900*900+900+.5]; R = w.RULE; T[0] += 60*(15-R["first"]); n = [R["need"]-1]; looks = []
+    for k in ("CSV", "PAGE"): monkeypatch.setattr(w, k, tmp_path/k)
+    monkeypatch.setattr(w, "_now", dict(best=[("x", 1., 100)])); monkeypatch.setattr(w, "load_config", lambda: dict(winners_bot=dict(enabled=True))); monkeypatch.setattr(w.time, "time", lambda: T[0]); monkeypatch.setattr(w.time, "sleep", lambda s: T.__setitem__(0, T[0]+s))
+    mk = dict(ticker="KXBTC15M-26DEC291745-45", target=50000, close_ts=T[0]//900*900+900); b = dict(up=[(.61, 500)], down=[(.40, 500)])
+    monkeypatch.setattr(feeds, "open_market", lambda: mk); monkeypatch.setattr(feeds, "book", lambda t: b); monkeypatch.setattr(feeds, "coinbase", lambda: (50010, T[0])); monkeypatch.setattr(feeds, "result", lambda t: (None, None))
+    class Watch:
+        def __init__(s, wallets, opened): assert wallets == ["x"] and opened == mk["close_ts"]-900
+        def refresh(s): looks.append(T[0]); return True
+        def count(s): return (1, 1+n[0]) if len(looks) < 2 else (1, 1+R["need"])
+    monkeypatch.setattr(w, "Watch", Watch)
+    class Stop:
+        k = 0
+        def is_set(s): s.k += 1; return s.k > 130
+    w.run(Stop()); rows = w.ledger.read(w.CSV); assert len(rows) == 1 and len(looks) == 2 and rows[0]["side"] == "down" and rows[0]["on_down"] == str(1+R["need"]) and float(rows[0]["cost"]) == .4 and "winners" not in real_money.BOTS
+    s = view.winners_signal(w.settings({}), dict(ticker=mk["ticker"], close=T[0]+60*(R["last"]+.5)), b, T[0], dict(up=1, down=1+R["need"], problem="")); assert s["state"] == "buy" and s["side"] == "down" and view.winners_signal(w.settings({}), dict(ticker="x", close=T[0]+600), b, T[0], None)["state"] != "buy"
+    assert w.bet(mk, 9, 0, 1, dict(up=[(.7, 500)], down=[(.4, 500)]), w.settings({}), T[0]) is None and w.bet(mk, 9, 0, 1, dict(up=[], down=b["down"]), w.settings({}), T[0]) is None
+    monkeypatch.setattr(feeds, "result", lambda t: ("no", 49990)); w.settle(rows); assert rows[0]["result"] == "won" and rows[0]["pnl"] > 14 and "| 1 | 100.0%" in w.PAGE.read_text()
 def test_every_bot_has_a_guide_that_follows_its_settings():
     from bot import guide, view
     cfg = load_config(); cfg["main_rule"].update(min_minutes_left=8, max_minutes_left=11, min_multiplier=1.2, min_gap_dollars=0, min_gap_moves=1); text = lambda g: " ".join([g["idea"], g["example"], g["know"], *(x for s in g["steps"] for x in s)])

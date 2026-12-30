@@ -99,6 +99,11 @@ gold_bot:                   # the main rule at Normal on Kalshi's 15-minute gold
   dollars_per_trade: 10
   max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
 
+winners_bot:                # follows the 20 wallets that won most steadily on Polymarket's Bitcoin 15-minute markets, and buys the same side here. Locked in bot/winners.py so its test stays fair. Real bets can't follow it
+  enabled: true             # results are on the "Winners bot" page in Obsidian. false turns it off
+  dollars_per_trade: 10
+  max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
+
 sell_early:                 # sell when Bitcoin is on course to cross the target within a minute, going by its speed over the past 3 minutes
   main_bot: true            # false = the Main bot holds to the end. Real bets always hold to the end, whatever this says
 

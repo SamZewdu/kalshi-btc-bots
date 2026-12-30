@@ -3,7 +3,7 @@
 Every number comes from the settings and the bots' own code, at the slider's setting, so the guide follows along when something changes. Only the sentences are written here.
 A new bot in view.BOTS needs its own entry in rules(); a test checks that."""
 import math
-from . import chance, dip, eager, ev, every, gold, limit, predict, side, solo, solofilter, stops
+from . import chance, dip, eager, ev, every, gold, limit, predict, side, solo, solofilter, stops, winners
 from .ev_wide import wide
 from .strategy import fee, needed
 MOVE, START = 20, 60000      # the made-up market in the examples: Bitcoin normally moves $20 a minute, and the target is $60,000
@@ -75,6 +75,12 @@ def rules(bot, cfg, level=None):
                     steps=[["A price that looks wrong", f"Once a minute it works out its own chance, like the Prediction bot. If that beats the price and the fee by {c(r['edge'])}, it buys that side."], ["The Main bot's rules", f"With {r['early'][0]} to {r['early'][1]} minutes left it buys if the gap is at least {times(r['ahead'])} and that side costs less than {c(r['cheap'])}. With {r['late'][0]} to {r['late'][1]} minutes left it uses the late rule, with a gap of {usd(r['dollars'])} or more."],
                            ["A side that's nearly settled", f"From {r['sure_from']} minutes left, it buys a side that costs {c(r['sure'])} or more."], ["The last minute", "If nothing came up, it buys the side Bitcoin is on, whatever it costs."], ["After buying", "It holds to the end. It makes one bet in every market."]],
                     example=f"No good price shows up all market. With 6 minutes left, Up costs {c(p)}, so it's nearly settled and the bot buys it. If Up wins it makes about {win(p, o['dollars_per_trade'])}. If not, it loses about {lose(p, o['dollars_per_trade'])}.", know="Most of its bets are nearly certain and win only cents, so one loss wipes out many wins. On past markets it came out about even. Use it to see what the waiting bots gain by skipping markets.")
+    if bot == "winners":
+        r, o = winners.RULE, winners.settings(cfg); p = .6; more = f"{r['need']} more" if r["need"] > 1 else "1 more"
+        return dict(idea="It doesn't judge Bitcoin itself. It looks at what the steadiest winners of the past month are holding, and buys the same side.", windows=[[r["first"], r["last"]-.25]],
+                    steps=[["Who it follows", f"The {r['top']} accounts that won most steadily on Polymarket's Bitcoin 15-minute markets in the past {r['back']} days: a good average per market, without wild swings. They must have traded at least {r['busy']} of those markets. It picks them again every day."], ["Why Polymarket", "Kalshi doesn't show who made a trade. Polymarket has nearly the same bet for the same 15 minutes, and shows every trade with the account that made it."],
+                           ["When it looks", f"Once a minute, with {r['first']} to {r['last']} minutes left."], ["Count the sides", f"It counts how many of them hold Up and how many hold Down. It buys on Kalshi when one side has at least {more} than the other."], ["After buying", "It holds to the end, even if the winners change their minds. It makes one bet per market."]],
+                    example=f"{r['need']+3} of them hold Up and 3 hold Down. That's {r['need']} more on Up, so it buys Up, which costs {c(p)}. If Up wins it makes about {win(p, o['dollars_per_trade'])}. If not, it loses about {lose(p, o['dollars_per_trade'])}.", know="On past markets this lost about 1.6¢ a contract after fees. The winners do keep winning, but the side they hold doesn't beat Kalshi's price by the time it can be copied. Real bets can't follow this bot.")
     if bot == "gold":
         r = gold.RULE; o = gold.settings(cfg); looks = [str(n) for n in range(r["first"], r["last"]-1, -1)]; a = dict(min_gap_moves=r["ahead"], min_gap_dollars=0); need = needed(a, 1, 9); p = .75; x = need+.4
         return dict(idea="The Main bot's early rule, used on gold. If gold is already clearly on one side of its target and time is running out, it bets that gold stays there.", windows=[[r["first"], r["last"]-.25]],
