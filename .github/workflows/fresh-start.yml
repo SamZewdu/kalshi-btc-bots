@@ -1,0 +1,31 @@
+name: Does a fresh copy start on a new Mac?
+on:
+  workflow_dispatch:
+  push:
+    branches: [easy-start]
+permissions:
+  contents: read
+jobs:
+  start:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Start it the way a newcomer does
+        run: |
+          mkdir ~/fresh && git archive HEAD | tar x -C ~/fresh && cd ~/fresh
+          NO_BROWSER=1 ./Start.command > ~/start.log 2>&1 < /dev/null &
+          for _ in $(seq 200); do sleep 2; curl -fs -o /dev/null http://localhost:8777 && break; done
+          sleep 60; cat ~/start.log
+          curl -fs http://localhost:8777/state > ~/state.json
+          python3 - <<'P'
+          import json, os
+          s = json.load(open(os.path.expanduser("~/state.json"))); r = s["real"]
+          print({k: r[k] for k in ("possible", "connected", "on", "follows", "stake", "stop", "trouble")}, "| market:", (s["market"] or {}).get("ticker"), "| running:", s["running"])
+          assert r["possible"] and not r["connected"] and not r["on"] and s["market"]
+          P
+          curl -fs -X POST -H 'X-Bots: 1' -d '{"do":"key"}' http://localhost:8777/real | python3 -c 'import json,sys; j=json.load(sys.stdin); assert "BEGIN PUBLIC KEY" in j["public"] and not j["on"] and not j["connected"]; print("making a key works")'
+          curl -fs -X POST -H 'X-Bots: 1' -d '{"do":"on"}' http://localhost:8777/real | python3 -c 'import json,sys; j=json.load(sys.stdin); print("switching on without an account:", j["error"]); assert not j["on"]'
+      - name: The code's own checks
+        run: cd ~/fresh && PATH="$PWD/.tools:$PATH" uv run --frozen python -m pytest -q tests

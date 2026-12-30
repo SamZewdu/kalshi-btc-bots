@@ -1,0 +1,71 @@
+# Kalshi Bitcoin 15-minute bots
+
+Bots that watch Kalshi's "will Bitcoin be up or down in 15 minutes" markets and bet by simple rules. A page in your browser shows live prices, every bet and how each bot is doing.
+
+**They start with no real money.** Every bot bets on paper, at prices that were really on offer. Real bets stay off until you connect your own Kalshi account and switch them on yourself.
+
+> **Read this first.** None of these bots has proven that it makes money, and several lose. In our tests on past markets the best rules came out only a little ahead, and past results don't carry over to new markets. Only bet what you can afford to lose. This isn't financial advice.
+
+## 1. Start the bots
+
+You need a Mac and an internet connection. Nothing else has to be installed first.
+
+1. Open the Terminal app, paste this line and press Return:
+
+   ```bash
+   cd ~ && curl -L https://github.com/SamZewdu/kalshi-btc-bots/archive/refs/heads/main.tar.gz | tar xz && ./kalshi-btc-bots-main/Start.command
+   ```
+
+2. Wait a few minutes. The first start downloads what the bots need into that same folder.
+3. The page opens by itself at http://localhost:8777. Keep the Terminal window open while the bots run.
+
+**From then on it's one click:** open the `kalshi-btc-bots-main` folder in your home folder and double-click `Start.command`.
+
+**To stop the bots,** press Ctrl+C in that window, or close it. They also pause while the Mac sleeps, so keep a laptop open and plugged in.
+
+<details><summary>If you downloaded the ZIP instead</summary>
+
+macOS blocks `Start.command` the first time, because it came from the internet. Double-click it once, then open System Settings > Privacy & Security, scroll down and choose Open Anyway.
+</details>
+
+Let them run for a while before using real money. The Results tab shows how each bot is doing, and the Bots tab explains its rules in plain words.
+
+## 2. Add your Kalshi account
+
+You need your own [Kalshi](https://kalshi.com) account, with money in it. Kalshi decides who can use it and where.
+
+1. On the bots' page, open the **Real** tab and click **Make a key**. It has two halves. The private half stays on your Mac, in a hidden folder called `.kalshi-bots`, and is never shown.
+2. Click **Copy it** to copy the public half.
+3. Open [your Kalshi profile page](https://kalshi.com/account/profile), find **API Keys** and choose **Create New API Key**. Paste what you copied as your own public key. If Kalshi asks what the key may do, allow reading and trading, but not transfers.
+4. Kalshi shows a **Key ID**. Paste it on the Real tab and click **Connect**.
+
+Connecting only reads your balance. It doesn't place a bet.
+
+**Never share the private half,** and never put it in a GitHub issue or a message. If you think someone has it, delete the key on Kalshi's website, which cuts the bots off at once.
+
+## 3. Start betting
+
+All of this is on the **Real** tab.
+
+1. **Move money to the crypto part of your Kalshi balance.** Kalshi keeps it apart from the rest: https://kalshi.com/account/exchange-indexes
+2. **Pick the bot to follow.** Your account copies that bot's bets and no others.
+3. **Set your limits and click Save:** the size of each bet, the loss that stops betting for the day, and the loss that stops it until you restart it. All three are percentages of what you have at Kalshi. Start small. If you skip this, it bets $5 at a time and stops for the day before losing more than $25, with no limit on the total.
+4. **Click Switch on.** From that moment it bets real money, without asking you each time.
+
+**To stop,** click **Switch off**. Bets already placed stay open until their market closes, unless the bot you follow sells early.
+
+## Change the rules
+
+- The sliders on the page make a bot more careful or more eager. Real bets pause while the bot they follow is set more eager than Normal.
+- Everything else is in `config.yaml`, with a note next to each setting. Open it in TextEdit, change a number and save. The bots pick it up within seconds.
+
+## If something goes wrong
+
+- **"The bots are already running":** another window has them open. Close that one first.
+- **The page doesn't open:** wait a minute, then go to http://localhost:8777 yourself.
+- **It says "Not connected" after you moved or copied the folder:** only the folder that connected can bet, so two copies never bet at once. Paste the same Key ID on the Real tab again to connect the new one.
+- **Updating:** your bets are in the `data` folder and your settings in `config.yaml`. Copy both into the new version's folder.
+
+## What's in here
+
+`bot/` has the bots and their page, `study/` and `research/` have the tests on past markets, and `tests/` checks the code. `SETUP.md` and `deploy/` are the owner's notes for running the bots on a server, and you don't need them.

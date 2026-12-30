@@ -560,7 +560,7 @@ def test_real_follows_main_at_any_setting(real):
     rm.press(dict(do="follow", bot="dip")); assert "stop at Normal" in rm.copy("dip", main_bet("E3", eager="Eager"))["why"]
     real.cfg["real_money"]["most_eager_main"] = "Wild"
     with pytest.raises(ValueError): go(4, "Normal")
-    c = load_config()["real_money"]; assert (c["most_eager"], c["most_eager_main"]) == ("Normal", "Very eager")
+    c = load_config()["real_money"]; assert (c["most_eager"], c.get("most_eager_main")) == ("Normal", None)
 def test_real_daily_stop(real):
     rm = real.rm
     for n in range(2): rm.copy("solo", main_bet(f"L{n}")); rm._change(real.sent[-1]["client_order_id"], result="lost", confirmed="yes", pnl="-10.1")
