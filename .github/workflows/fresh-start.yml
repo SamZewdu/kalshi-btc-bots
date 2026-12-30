@@ -2,7 +2,7 @@ name: Does a fresh copy start on a new Mac?
 on:
   workflow_dispatch:
   push:
-    branches: [easy-start]
+    branches: [main]
 permissions:
   contents: read
 jobs:
