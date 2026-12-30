@@ -92,8 +92,9 @@ ev_wide_bot:                # the same bot, but it offers at least 2.5 cents und
   dollars_per_trade: 5      # for each offer, the same as ev_bot
   max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
 
-every_bot:                  # Sam's idea: one bet in every single market, at the best moment it can find. Locked in bot/every.py. No loss limit, and real bets can't follow it
+every_bot:                  # Sam's idea: one bet in every single market, only at this multiplier or higher. No loss limit, and real bets can't follow it
   enabled: true             # results are on the "Every market bot" page in Obsidian. false turns it off
+  min_multiplier: 2         # the smallest multiplier it buys at. 2 means a side at 50 cents or less, 3 means 33.3 cents or less. Yours to change; it counts from the next bet
   dollars_per_trade: 10
 
 gold_bot:                   # the main rule at Normal on Kalshi's 15-minute gold markets. Locked in bot/gold.py so its test stays fair. Real bets can't follow it

@@ -790,25 +790,24 @@ def test_both_ev_bots_run_on_the_same_prices(tmp_path, monkeypatch):
         n = 0
         def is_set(s): s.n += 1; return s.n > 8
     ev.run(Stop()); a, b = ev._now["offers"], wide._now["offers"]; assert {x["side"]: x["price"] for x in a} == dict(up=.60, down=.39) and {x["side"]: x["price"] for x in b} == dict(up=.58, down=.37) and asked["book"] == 8 and 0 < asked["trades"] < 8
-def test_every_market_reasons_in_order():
-    from bot import every, real_money
-    s = lambda **k: dict(dict(spread=.01, side="up", gap=50, far=.5, costs=dict(up=.7, down=.31), better="down", edge=.0), **k); p = every.pick
-    assert p(9, True, s(edge=.02)) == ("prediction", "down") and p(9, False, s(edge=.05)) is None and p(9, True, s(edge=.05, spread=.05)) is None and p(9, True, s(edge=None)) is None
-    assert p(9, True, s(far=1)) == ("early", "up") and p(12, True, s(far=1)) is None and p(9, True, s(far=1, costs=dict(up=.84, down=.17))) is None and p(4, True, s(far=1, gap=300, costs=dict(up=.84, down=.17))) == ("late", "up") and p(4, True, s(far=1, gap=299, costs=dict(up=.84, down=.17))) is None
-    assert p(7, False, s(costs=dict(up=.95, down=.06))) == ("sure", "up") and p(8, False, s(costs=dict(up=.95, down=.06))) is None and p(5, False, s(costs=dict(up=None, down=.97))) == ("sure", "down")
-    assert p(1, False, s()) == ("last", "up") and p(2, False, s()) is None and p(1, False, s(spread=9, costs=dict(up=.5, down=None))) == ("last", "up") and p(1, False, s(costs=dict(up=None, down=.02))) is None and "every" not in real_money.BOTS
+def test_every_market_only_buys_cheap_enough():
+    from bot import every, real_money; mk = dict(ticker="T", target=50000, close_ts=1e9); e = dict(move=30, basis=0., split=0.); o = every.settings({}); S = lambda up, down, e=e, gap=50, o=o: every.see(mk, 50000+gap, 30, dict(up=[(up, 900)] if up else [], down=[(down, 900)] if down else []), e, 14, o)
+    assert o["most"] == .5 and every.settings(dict(every_bot=dict(min_multiplier=4)))["most"] == .25 and every.settings(dict(every_bot=dict(min_multiplier=0)))["most"] == .99 and every.called(o) == "2x or more" and "every" not in real_money.BOTS
+    assert S(.7, .31)["pick"] == "down" and S(.31, .7)["pick"] == "up" and S(.51, .5)["pick"] == "down" and S(.51, .51)["pick"] is None and S(None, .3)["pick"] == "down" and S(None, .3)["chance"] is None and S(None, None)["pick"] is None
+    assert S(.5, .5, None)["pick"] == "up" and S(.5, .5, None, -50)["pick"] == "down" and S(.5, .5, gap=300)["pick"] == "up" and S(.7, .31, o=every.settings(dict(every_bot=dict(min_multiplier=4))))["pick"] is None
 def test_every_market_bets_in_each_market(tmp_path, monkeypatch):
     from bot import every, predict, view
-    monkeypatch.setattr(every, "CSV", tmp_path/"e.csv"); monkeypatch.setattr(every, "PAGE", tmp_path/"e.md"); monkeypatch.setattr(every, "_now", {}); monkeypatch.setattr(every, "load_config", lambda: dict(every_bot=dict(enabled=True))); monkeypatch.setattr(every, "stopped", lambda: False)
-    first = view.close_of("KXBTC15M-26DEC292315-15"); T = [first-870.]; names = {first: "KXBTC15M-26DEC292315-15", first+900: "KXBTC15M-26DEC292330-30"}; F = every.feeds
-    def open_market(): c = T[0]//900*900+900; return dict(ticker=names[c], target=50000, close_ts=c) if c in names else None
-    monkeypatch.setattr(every.time, "time", lambda: T[0]); monkeypatch.setattr(every.time, "sleep", lambda s: T.__setitem__(0, T[0]+s)); monkeypatch.setattr(F, "open_market", open_market); monkeypatch.setattr(F, "usual_move", lambda: 50); monkeypatch.setattr(F, "coinbase", lambda: (50010, T[0])); monkeypatch.setattr(F, "book", lambda t: dict(up=[(.55, 500)], down=[(.46, 500)])); monkeypatch.setattr(F, "result", lambda t: ("yes", "50010") if T[0] > first+1800 else (None, None))
+    monkeypatch.setattr(every, "CSV", tmp_path/"e.csv"); monkeypatch.setattr(every, "OLD", tmp_path/"old.csv"); monkeypatch.setattr(every, "PAGE", tmp_path/"e.md"); monkeypatch.setattr(every, "_now", {}); monkeypatch.setattr(every, "load_config", lambda: dict(every_bot=dict(enabled=True))); monkeypatch.setattr(every, "stopped", lambda: False)
+    a, b, c = "KXBTC15M-26DEC292315-15", "KXBTC15M-26DEC292330-30", "KXBTC15M-26DEC292345-45"; first = view.close_of(a); T = [first-600.]; names = {first+900*i: x for i, x in enumerate((a, b, c))}; F = every.feeds
+    every.save([dict(dict.fromkeys(every.COLS, ""), ticker=a, side="up", rule="sure", cost=.96, contracts=10, entered="2026-12-29T23:05:00-07:00", minutes_left=5, fee=.03, eager="Normal")], every.OLD)      # a bet from before the change is settled, kept apart, and its market isn't bet again
+    def open_market(): x = T[0]//900*900+900; return dict(ticker=names[x], target=50000, close_ts=x) if x in names else None
+    monkeypatch.setattr(every.time, "time", lambda: T[0]); monkeypatch.setattr(every.time, "sleep", lambda s: T.__setitem__(0, T[0]+s)); monkeypatch.setattr(F, "open_market", open_market); monkeypatch.setattr(F, "usual_move", lambda: 50); monkeypatch.setattr(F, "coinbase", lambda: (50010, T[0])); monkeypatch.setattr(F, "book", lambda t: dict(up=[(.55, 500)], down=[(.46, 500)])); monkeypatch.setattr(F, "result", lambda t: ("yes", "50010") if T[0] > first+2700 else (None, None))
     def broken(mk): raise ValueError("no answer")
     monkeypatch.setattr(predict, "gather", broken); monkeypatch.setattr(predict, "_extras", {})
     class Stop:
-        def is_set(s): return T[0] > first+1900
-    every.run(Stop()); rows = every.ledger.read(every.CSV); assert [r["ticker"] for r in rows] == list(names.values()) and {r["rule"] for r in rows} == {"last"} and all(float(r["minutes_left"]) <= 1 and r["result"] == "won" for r in rows) and every.missed(rows) == 0 and every.missed([rows[0], dict(ticker="KXBTC15M-26DEC292345-45")]) == 1 and "Last minute, nothing better came | 2 |" in every.PAGE.read_text()
-def test_every_market_page_answer(tmp_path, monkeypatch):
-    from bot import every; mk = dict(ticker="T", target=50000, close_ts=1e9); e = dict(move=30, basis=0., split=0.); b = dict(up=[(.80, 500)], down=[(.21, 500)]); s = every.see(mk, 50100, 30, b, e, 9, every.settings({}))
-    assert s["side"] == "up" and s["far"] == pytest.approx(1.11, abs=.01) and 0 < s["chance"] < 1; monkeypatch.setattr(every, "_now", dict(ticker="T", at=1e9-540, k=9, left=9, s=s)); x = every.known("T", 1e9-539); assert [len(y) for y in x["steps"]] == [4, 4, 4] and x["steps"][1][0] and not x["steps"][2][0] and every.known("X", 1e9) is None and every.known("T", 1e9) is None
-    s = every.see(mk, 50100, 30, dict(up=[], down=[(.02, 500)]), e, 1, every.settings({})); assert s["edge"] is None and s["costs"]["up"] is None and every.pick(1, True, s) is None
+        def is_set(s): return T[0] > first+2800
+    every.run(Stop()); rows = every.ledger.read(every.CSV); assert [r["ticker"] for r in rows] == [b, c] and all(r["side"] == "down" and 13.9 < float(r["minutes_left"]) <= 14 and r["result"] == "lost" and r["eager"] == "2x or more" for r in rows) and every.missed(rows) == 0
+    page = every.PAGE.read_text(); assert every.ledger.read(every.OLD)[0]["result"] == "won" and "| 2x or more | 2 | 0.0% |" in page and "| Any multiplier | 1 | 100.0% |" in page
+def test_every_market_page_answer(monkeypatch):
+    from bot import every; o = every.settings({}); s = every.see(dict(ticker="T", target=50000, close_ts=1e9), 50100, 30, dict(up=[(.80, 500)], down=[(.21, 500)]), None, 13.5, o); monkeypatch.setattr(every, "_now", dict(ticker="T", at=1e9-810, left=13.5, s=s)); x = every.known("T", 1e9-809, o)
+    assert [y[0] for y in x["steps"]] == [True]*3 and "Down costs 21¢" in x["steps"][1][2] and "50¢ or less, which pays 2x or more" in x["steps"][1][3] and every.known("X", 1e9, o) is None and every.known("T", 1e9, o) is None
