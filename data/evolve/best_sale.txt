@@ -1,0 +1,84 @@
+3987 bets {'Dec-Mar': 765, 'Apr-Jun': 806, 'Jul-Sep': 1188, 'Oct-Dec': 1228} 3780 rules
+rule: (minutes ahead, minutes of speed, normal moves from the target, lowest price it sells at, how far under what it paid, fewest minutes left)
+hold                                                       growth per bet +0.112%  $10 bets $  +704  worst fall 76%  by period +0.111 -0.000 +0.209 +0.093
+today's rule                                               growth per bet +0.167%  $10 bets $  +791  worst fall 44%  sold 710, 50% would have won  by period +0.103 +0.088 +0.291 +0.140
+today's rule, sold a minute later                          growth per bet +0.135%  $10 bets $  +695  worst fall 55%  sold 636, 50% would have won  by period +0.081 +0.038 +0.253 +0.118
+
+best ten on everything (luck helps these)
+(1, 1, -0.5, 0.2, 0, 1)                                    growth per bet +0.166%  $10 bets $  +796  worst fall 49%  sold 627, 49% would have won  by period +0.115 +0.054 +0.264 +0.177
+    a minute later                                         growth per bet +0.170%  $10 bets $  +836  worst fall 52%  sold 584, 49% would have won  by period +0.083 +0.070 +0.274 +0.191
+(1, 1, -0.5, 0.2, -1, 1)                                   growth per bet +0.166%  $10 bets $  +792  worst fall 47%  sold 662, 52% would have won  by period +0.107 +0.059 +0.275 +0.167
+    a minute later                                         growth per bet +0.168%  $10 bets $  +827  worst fall 52%  sold 603, 51% would have won  by period +0.079 +0.071 +0.270 +0.189
+(1, 1, -0.5, 0, 0, 1)                                      growth per bet +0.168%  $10 bets $  +799  worst fall 48%  sold 669, 47% would have won  by period +0.100 +0.054 +0.275 +0.182
+    a minute later                                         growth per bet +0.164%  $10 bets $  +809  worst fall 51%  sold 608, 48% would have won  by period +0.064 +0.063 +0.272 +0.189
+(0.5, 3, 0, 0.2, 0, 1)                                     growth per bet +0.174%  $10 bets $  +841  worst fall 55%  sold 530, 42% would have won  by period +0.138 +0.074 +0.278 +0.162
+    a minute later                                         growth per bet +0.158%  $10 bets $  +801  worst fall 62%  sold 487, 43% would have won  by period +0.143 +0.043 +0.264 +0.139
+(1, 1, -0.5, 0.1, 0, 1)                                    growth per bet +0.166%  $10 bets $  +792  worst fall 48%  sold 654, 48% would have won  by period +0.098 +0.050 +0.274 +0.180
+    a minute later                                         growth per bet +0.165%  $10 bets $  +815  worst fall 51%  sold 602, 49% would have won  by period +0.063 +0.062 +0.277 +0.189
+(1.5, 3, -0.5, 0, 0, 1)                                    growth per bet +0.184%  $10 bets $  +858  worst fall 44%  sold 684, 48% would have won  by period +0.128 +0.106 +0.289 +0.167
+    a minute later                                         growth per bet +0.148%  $10 bets $  +745  worst fall 54%  sold 630, 50% would have won  by period +0.091 +0.050 +0.257 +0.141
+(0.5, 3, 0, 0.2, -1, 1)                                    growth per bet +0.173%  $10 bets $  +838  worst fall 55%  sold 532, 42% would have won  by period +0.138 +0.074 +0.275 +0.162
+    a minute later                                         growth per bet +0.158%  $10 bets $  +801  worst fall 62%  sold 487, 43% would have won  by period +0.143 +0.043 +0.264 +0.139
+(0.5, 1, 0, 0.2, -1, 1)                                    growth per bet +0.171%  $10 bets $  +820  worst fall 52%  sold 597, 47% would have won  by period +0.131 +0.052 +0.299 +0.152
+    a minute later                                         growth per bet +0.159%  $10 bets $  +799  worst fall 57%  sold 545, 47% would have won  by period +0.110 +0.053 +0.280 +0.143
+(1.5, 3, -0.5, 0, -1, 1)                                   growth per bet +0.182%  $10 bets $  +850  worst fall 44%  sold 701, 50% would have won  by period +0.127 +0.103 +0.291 +0.163
+    a minute later                                         growth per bet +0.148%  $10 bets $  +748  worst fall 54%  sold 635, 50% would have won  by period +0.091 +0.049 +0.257 +0.144
+(1, 1, -0.5, 0, -1, 1)                                     growth per bet +0.168%  $10 bets $  +795  worst fall 47%  sold 703, 49% would have won  by period +0.092 +0.058 +0.285 +0.173
+    a minute later                                         growth per bet +0.162%  $10 bets $  +800  worst fall 51%  sold 626, 50% would have won  by period +0.059 +0.064 +0.268 +0.187
+
+today's rule ranks 353 of 3780
+best against today's: -0.001% a bet (-0.033 to +0.030)
+
+picked on the other periods, scored on this one: growth per bet
+  Dec-Mar  (1, 1, -0.5, 0, 0, 1)              picked +0.100  today's +0.103  hold +0.111 | late: picked +0.064 today's +0.081
+  Apr-Jun  (1, 1, -0.5, 0.2, 0, 1)            picked +0.054  today's +0.088  hold -0.000 | late: picked +0.070 today's +0.038
+  Jul-Sep  (0, 3, -0.5, 0.3, -1, 1)           picked +0.222  today's +0.291  hold +0.209 | late: picked +0.232 today's +0.253
+  Oct-Dec  (1.5, 2, -0.5, 0, -1, 1)           picked +0.129  today's +0.140  hold +0.093 | late: picked +0.134 today's +0.118
+  all      picked +0.136 today's +0.167 hold +0.112 | late: picked +0.137 today's +0.135
+
+changing one thing in today's rule
+(0, 3, 0, 0, -1, 1)                                        growth per bet +0.149%  $10 bets $  +767  worst fall 60%  sold 485, 32% would have won  by period +0.094 +0.018 +0.273 +0.151
+      against today's -0.018 (-0.068 to +0.032), late -0.009
+(0.5, 3, 0, 0, -1, 1)                                      growth per bet +0.172%  $10 bets $  +831  worst fall 53%  sold 581, 40% would have won  by period +0.116 +0.069 +0.281 +0.170
+      against today's +0.005 (-0.027 to +0.037), late +0.013
+(1.5, 3, 0, 0, -1, 1)                                      growth per bet +0.149%  $10 bets $  +703  worst fall 44%  sold 845, 57% would have won  by period +0.102 +0.090 +0.283 +0.087
+      against today's -0.019 (-0.047 to +0.008), late -0.002
+(2, 3, 0, 0, -1, 1)                                        growth per bet +0.113%  $10 bets $  +550  worst fall 46%  sold 991, 64% would have won  by period +0.087 +0.065 +0.232 +0.044
+      against today's -0.055 (-0.091 to -0.021), late -0.012
+(3, 3, 0, 0, -1, 1)                                        growth per bet +0.096%  $10 bets $  +470  worst fall 46%  sold 1253, 71% would have won  by period +0.089 +0.031 +0.211 +0.032
+      against today's -0.071 (-0.120 to -0.025), late -0.030
+(1, 1, 0, 0, -1, 1)                                        growth per bet +0.160%  $10 bets $  +746  worst fall 43%  sold 834, 57% would have won  by period +0.104 +0.097 +0.284 +0.115
+      against today's -0.008 (-0.034 to +0.017), late +0.003
+(1, 2, 0, 0, -1, 1)                                        growth per bet +0.163%  $10 bets $  +768  worst fall 45%  sold 747, 52% would have won  by period +0.110 +0.080 +0.300 +0.118
+      against today's -0.005 (-0.026 to +0.016), late +0.014
+(1, 5, 0, 0, -1, 1)                                        growth per bet +0.170%  $10 bets $  +806  worst fall 49%  sold 679, 48% would have won  by period +0.117 +0.078 +0.268 +0.169
+      against today's +0.003 (-0.015 to +0.020), late +0.001
+(1, 3, -0.5, 0, -1, 1)                                     growth per bet +0.168%  $10 bets $  +815  worst fall 47%  sold 584, 41% would have won  by period +0.105 +0.099 +0.242 +0.179
+      against today's +0.000 (-0.035 to +0.036), late +0.009
+(1, 3, 0.5, 0, -1, 1)                                      growth per bet +0.144%  $10 bets $  +683  worst fall 44%  sold 849, 58% would have won  by period +0.091 +0.083 +0.286 +0.081
+      against today's -0.023 (-0.054 to +0.006), late +0.006
+(1, 3, 0, 0.1, -1, 1)                                      growth per bet +0.165%  $10 bets $  +783  worst fall 44%  sold 695, 51% would have won  by period +0.102 +0.085 +0.289 +0.138
+      against today's -0.002 (-0.004 to -0.001), late -0.000
+(1, 3, 0, 0.2, -1, 1)                                      growth per bet +0.164%  $10 bets $  +780  worst fall 44%  sold 676, 52% would have won  by period +0.125 +0.083 +0.274 +0.134
+      against today's -0.004 (-0.012 to +0.006), late +0.003
+(1, 3, 0, 0.3, -1, 1)                                      growth per bet +0.153%  $10 bets $  +742  worst fall 48%  sold 641, 54% would have won  by period +0.125 +0.080 +0.246 +0.128
+      against today's -0.015 (-0.029 to +0.002), late -0.006
+(1, 3, 0, 0, 0, 1)                                         growth per bet +0.166%  $10 bets $  +786  worst fall 43%  sold 692, 49% would have won  by period +0.104 +0.088 +0.279 +0.146
+      against today's -0.002 (-0.011 to +0.005), late +0.000
+(1, 3, 0, 0, 0.1, 1)                                       growth per bet +0.161%  $10 bets $  +770  worst fall 41%  sold 659, 46% would have won  by period +0.097 +0.083 +0.278 +0.138
+      against today's -0.007 (-0.023 to +0.008), late +0.001
+(1, 3, 0, 0, 0.2, 1)                                       growth per bet +0.153%  $10 bets $  +754  worst fall 61%  sold 580, 40% would have won  by period +0.093 +0.017 +0.293 +0.143
+      against today's -0.015 (-0.049 to +0.018), late +0.001
+(1, 3, 0, 0, 0.3, 1)                                       growth per bet +0.139%  $10 bets $  +724  worst fall 53%  sold 497, 33% would have won  by period +0.100 +0.036 +0.267 +0.107
+      against today's -0.029 (-0.078 to +0.021), late -0.021
+(1, 3, 0, 0, -1, 2)                                        growth per bet +0.146%  $10 bets $  +718  worst fall 51%  sold 636, 50% would have won  by period +0.098 +0.074 +0.248 +0.124
+      against today's -0.021 (-0.043 to -0.001), late +0.000
+(1, 3, 0, 0, -1, 3)                                        growth per bet +0.135%  $10 bets $  +687  worst fall 48%  sold 568, 50% would have won  by period +0.110 +0.050 +0.228 +0.118
+      against today's -0.032 (-0.063 to -0.002), late -0.003
+
+today's rule by what a buyer still paid: sold, average price, would have won
+  0 to 20¢: 40, 11.5¢ less a fee of 0.7¢, 10.0%
+  20 to 40¢: 113, 31.1¢ less a fee of 1.5¢, 22.1%
+  40 to 60¢: 319, 50.6¢ less a fee of 1.7¢, 50.8%
+  60 to 80¢: 194, 66.3¢ less a fee of 1.5¢, 64.4%
+  80 to 100¢: 44, 90.4¢ less a fee of 0.6¢, 81.8%

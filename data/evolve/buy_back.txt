@@ -1,0 +1,54 @@
+
+Main's early rule: 2133 bets, 671 sold, 608 with a look after the sale
+hold to the end                                                $ +597 worst fall $ 112
+sell and stay out                                              $ +688 worst fall $  55
+same side, BTC back on its side and no longer heading across   $ +507 worst fall $ 127 | 381 bought at 73.4¢, won 71%, -3.5c (-8.2 to +1.0), $-180 | oldest $-30 older $-71 long $-79 | selling it by the same rule too: $-170
+same side, BTC half a normal move ahead again                  $ +582 worst fall $  82 | 322 bought at 80.7¢, won 80%, -2.2c (-6.5 to +2.0), $-105 | oldest $-34 older $-4 long $-67 | selling it by the same rule too: $-128
+same side, BTC 1 normal move ahead again                       $ +637 worst fall $  66 | 219 bought at 89.7¢, won 89%, -1.7c (-6.0 to +2.0), $-51 | oldest $-27 older $+3 long $-27 | selling it by the same rule too: $-34
+same side, 1 normal move ahead and under 83.3¢ (Main's rule)   $ +627 worst fall $  66 |  36 bought at 75.8¢, won 64%, -13.2c (-27.9 to +1.6), $-60 | oldest $-11 older $-3 long $-46 | selling it by the same rule too: $-32
+other side, BTC crossed                                        $ +798 worst fall $ 109 | 399 bought at 69.7¢, won 72%, +0.7c (-4.2 to +5.4), $+111 | oldest $-5 older $-7 long $+123 | selling it by the same rule too: $-57
+other side, BTC half a normal move across                      $ +621 worst fall $  92 | 285 bought at 83.4¢, won 82%, -2.2c (-6.6 to +2.2), $-67 | oldest $+9 older $-8 long $-68 | selling it by the same rule too: $-68
+other side, BTC 1 normal move across                           $ +617 worst fall $  77 | 187 bought at 91.8¢, won 89%, -3.5c (-8.1 to +0.8), $-71 | oldest $+29 older $-15 long $-84 | selling it by the same rule too: $-62
+other side, 1 normal move across and under 83.3¢ (Main's rule) $ +664 worst fall $  66 |  25 bought at 78.7¢, won 72%, -7.8c (-25.6 to +8.6), $-23 | oldest $+14 older $-7 long $-30 | selling it by the same rule too: $-28
+either side, half a normal move                                $ +543 worst fall $  84 | 530 bought at 81.8¢, won 81%, -2.2c (-5.4 to +0.9), $-144 | oldest $-29 older $-22 long $-94 | selling it by the same rule too: $-185
+either side, 1 normal move and under 83.3¢ (Main's rule)       $ +604 worst fall $  76 |  61 bought at 77.0¢, won 67%, -11.0c (-22.1 to -0.1), $-83 | oldest $+3 older $-11 long $-76 | selling it by the same rule too: $-60
+either side, its own chance beats the price by 2¢              $ +661 worst fall $  75 |  56 bought at 70.5¢, won 73%, +1.4c (-7.9 to +9.9), $-26 | oldest $-51 older $+25 long $+0 | selling it by the same rule too: $-64
+  bought one minute later than that
+same side, BTC back on its side and no longer heading across   $ +645 worst fall $ 134 | 334 bought at 71.9¢, won 68%, -5.0c (-9.5 to -0.4), $-42 | oldest $-27 older $+212 long $-227 | selling it by the same rule too: $+7
+same side, BTC half a normal move ahead again                  $ +570 worst fall $  99 | 262 bought at 77.8¢, won 76%, -2.8c (-7.7 to +2.0), $-117 | oldest $-51 older $-30 long $-36 | selling it by the same rule too: $-181
+same side, BTC 1 normal move ahead again                       $ +649 worst fall $  69 | 155 bought at 87.3¢, won 85%, -2.8c (-8.0 to +2.4), $-38 | oldest $-42 older $+2 long $+2 | selling it by the same rule too: $-45
+same side, 1 normal move ahead and under 83.3¢ (Main's rule)   $ +633 worst fall $  68 |  32 bought at 81.2¢, won 66%, -16.4c (-29.9 to -3.0), $-55 | oldest $-16 older $-7 long $-32 | selling it by the same rule too: $-28
+other side, BTC crossed                                        $ +829 worst fall $ 137 | 346 bought at 67.1¢, won 69%, +0.8c (-4.2 to +5.6), $+142 | oldest $+55 older $-21 long $+108 | selling it by the same rule too: $+22
+other side, BTC half a normal move across                      $ +627 worst fall $  93 | 222 bought at 79.4¢, won 78%, -1.9c (-6.8 to +2.9), $-60 | oldest $-7 older $+3 long $-57 | selling it by the same rule too: $-52
+other side, BTC 1 normal move across                           $ +612 worst fall $  66 | 133 bought at 88.4¢, won 86%, -2.5c (-6.9 to +1.7), $-76 | oldest $+20 older $-11 long $-85 | selling it by the same rule too: $-82
+other side, 1 normal move across and under 83.3¢ (Main's rule) $ +665 worst fall $  58 |  23 bought at 71.9¢, won 74%, +0.9c (-12.7 to +13.0), $-23 | oldest $+11 older $-8 long $-25 | selling it by the same rule too: $-35
+either side, half a normal move                                $ +556 worst fall $  79 | 445 bought at 78.6¢, won 77%, -2.2c (-5.6 to +1.0), $-132 | oldest $-49 older $-25 long $-58 | selling it by the same rule too: $-213
+either side, 1 normal move and under 83.3¢ (Main's rule)       $ +610 worst fall $  64 |  55 bought at 77.3¢, won 69%, -9.2c (-18.5 to -0.3), $-78 | oldest $-5 older $-15 long $-58 | selling it by the same rule too: $-64
+either side, its own chance beats the price by 2¢              $ +688 worst fall $  66 |  52 bought at 75.5¢, won 75%, -1.6c (-12.8 to +8.3), $+0 | oldest $-4 older $+5 long $+0 | selling it by the same rule too: $-77
+
+Main's late rule: 2043 bets, 49 sold, 35 with a look after the sale
+hold to the end                                                $ +117 worst fall $  25
+sell and stay out                                              $ +110 worst fall $  17
+same side, BTC back on its side and no longer heading across   $ +116 worst fall $  17 |  16 bought at 96.1¢, won 100%, +3.6c (+2.5 to +5.0), $+6 | oldest $+1 older $+1 long $+5 | selling it by the same rule too: $+6
+same side, BTC half a normal move ahead again                  $ +115 worst fall $  26 |  23 bought at 92.8¢, won 96%, +2.4c (-6.1 to +8.6), $+6 | oldest $-9 older $+5 long $+10 | selling it by the same rule too: $+12
+same side, BTC 1 normal move ahead again                       $ +113 worst fall $  17 |  11 bought at 96.9¢, won 100%, +2.9c (+1.9 to +4.0), $+3 | oldest $+1 older $+0 long $+3 | selling it by the same rule too: $+3
+same side, 1 normal move ahead and under 83.3¢ (Main's rule)   only 0 bought
+other side, BTC crossed                                        $ +101 worst fall $  22 |   6 bought at 70.5¢, won 67%, -5.0c (-30.9 to +28.6), $-9 | oldest $+0 older $-6 long $-3 | selling it by the same rule too: $-8
+other side, BTC half a normal move across                      only 2 bought
+other side, BTC 1 normal move across                           only 2 bought
+other side, 1 normal move across and under 83.3¢ (Main's rule) only 0 bought
+either side, half a normal move                                $ +116 worst fall $  26 |  25 bought at 93.1¢, won 96%, +2.5c (-5.6 to +8.0), $+6 | oldest $-9 older $+6 long $+10 | selling it by the same rule too: $+12
+either side, 1 normal move and under 83.3¢ (Main's rule)       only 0 bought
+either side, its own chance beats the price by 2¢              only 2 bought
+  bought one minute later than that
+same side, BTC back on its side and no longer heading across   only 3 bought
+same side, BTC half a normal move ahead again                  only 4 bought
+same side, BTC 1 normal move ahead again                       only 3 bought
+same side, 1 normal move ahead and under 83.3¢ (Main's rule)   only 0 bought
+other side, BTC crossed                                        only 2 bought
+other side, BTC half a normal move across                      only 0 bought
+other side, BTC 1 normal move across                           only 0 bought
+other side, 1 normal move across and under 83.3¢ (Main's rule) only 0 bought
+either side, half a normal move                                only 4 bought
+either side, 1 normal move and under 83.3¢ (Main's rule)       only 0 bought
+either side, its own chance beats the price by 2¢              only 1 bought
