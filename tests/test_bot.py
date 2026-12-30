@@ -10,6 +10,15 @@ C = load_config(); C["main_rule"].update(min_minutes_left=8, max_minutes_left=11
 C["late_rule"].update(min_minutes_left=1, max_minutes_left=5, max_multiplier=1.2, min_gap_dollars=300); C["price"]["robinhood_offset"] = 0; C["main_rule"]["min_gap_moves"] = C["late_rule"]["min_gap_moves"] = 0      # so the tests don't depend on your settings
 C["money"].update(dollars_per_trade=10, max_loss_per_day=50, max_trades_per_day=3)
 def go(gap, left, up=.7, down=.3): return decide(C, 50000+gap, 50000, left, up, down)[:2]
+def test_every_bot_has_a_guide_that_follows_its_settings():
+    from bot import guide, view
+    cfg = load_config(); cfg["main_rule"].update(min_minutes_left=8, max_minutes_left=11, min_multiplier=1.2, min_gap_dollars=0, min_gap_moves=1); text = lambda g: " ".join([g["idea"], g["example"], g["know"], *(x for s in g["steps"] for x in s)])
+    for k, _, _ in view.BOTS:
+        for n in range(5) if k in eager.BOTS else [None]: g = guide.rules(k, cfg, n); assert g["windows"] and len(g["steps"]) >= 3 and "nan" not in text(g) and "None" not in text(g)
+    at = lambda n, k="main": text(guide.rules(k, cfg, n)); assert "gap of $60." in at(2) and "at least 1 normal move," in at(2) and "gap of $30." in at(4) and "0.5 normal moves" in at(4) and "$150" in at(4) and "$450" in at(0)
+    assert "at least 2¢" in at(2, "chance") and "at least 1¢" in at(4, "chance"); eager.save("main", 4); assert text(guide.rules("main", cfg)) == at(4) and eager.rules(cfg, "main", 2)["main_rule"]["min_gap_moves"] == 1
+    cfg["main_rule"].update(max_minutes_left=12, min_multiplier=1.25); assert "12 to 8 minutes left" in at(2) and "80¢" in at(2) and guide.rules("main", cfg)["windows"][0] == [12, 8] and "12 to 8" in at(2, "dip") and "12 to 8" not in at(2, "coinbase")
+    cfg["late_rule"]["enabled"] = False; assert len(guide.rules("main", cfg)["windows"]) == 1; cfg["main_rule"]["enabled"] = False; assert guide.rules("main", cfg)["windows"] == [] and guide.rules("new", cfg) is None
 def test_main():
     assert go(120, 10) == ("up", "main"); assert go(-120, 10, .3, .7) == ("down", "main")
     assert go(99, 10) == (None, None); assert go(120, 7.9) == (None, None); assert go(120, 11.1) == (None, None)

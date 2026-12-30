@@ -23,16 +23,16 @@ def save(bot, level):
 
 def name(bot): return NAMES[levels().get(bot, NORMAL)]
 
-def rules(cfg, bot):
-    """The bot's rules with its gaps made bigger or smaller."""
-    c, share = copy.deepcopy(cfg), SHARE[levels().get(bot, NORMAL)]
+def rules(cfg, bot, level=None):
+    """The bot's rules with its gaps made bigger or smaller, at its slider unless another level is given."""
+    c, share = copy.deepcopy(cfg), SHARE[levels().get(bot, NORMAL) if level is None else level]
     for r in (c["main_rule"], c["late_rule"]):
         for k in ("min_gap_dollars", "min_gap_moves"): r[k] = round(r.get(k, 0)*share, 4)
     return c
 
-def edge(o):
+def edge(o, level=None):
     """The chance bot's settings, with the edge it needs made bigger or smaller."""
-    return {**o, "min_edge_cents": round(o["min_edge_cents"]*SHARE[levels()["chance"]], 3)}
+    return {**o, "min_edge_cents": round(o["min_edge_cents"]*SHARE[levels()["chance"] if level is None else level], 3)}
 
 def at(row): return row.get("eager") or NAMES[NORMAL]
 
