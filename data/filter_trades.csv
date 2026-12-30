@@ -1,0 +1,2 @@
+ticker,entered,rule,side,btc,target,gap,minutes_left,ahead,chance,edge,contracts,cost,multiplier,fee,result,settled_at,pnl,eager,need
+KXBTC15M-26DEC300230-30,2026-12-30T00:21:01-07:00,filter,down,48501.52,48573.12,-71.6,8.97,1.01,0.8665,0.0266,12.05,0.83,1.205,0.119,won,48479.21,1.93,Normal,71.03
