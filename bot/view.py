@@ -208,6 +208,23 @@ def add_price(m, key, price, now):
         except Exception: pass      # the hole stays a hole
     m["sources"][key] = line+[[round(now), round(price, 2)]]
 
+def track_poly():
+    """What Up and Down cost on Polymarket's US app, for the graph only: no bot uses it. It has its own loop, so it can't hold up anything else. A new price comes every 30 seconds."""
+    while True:
+        m, rest = _live.get("market"), 10
+        if m and time.time() < m["close"]:
+            try: add_poly(m); m["poly_trouble"] = ""
+            except Exception as e: m["poly_trouble"] = "Polymarket isn't answering"; rest = max(30, feeds.told_to_wait(e))
+        time.sleep(rest)
+
+def add_poly(m):
+    p, line = feeds.polymarket(m["close"]), m["poly"]; last = line[-1][0] if line else m["close"]-900; now = time.time()
+    if p and p[0] <= m["close"]-900: p = None      # made before this market began
+    if (p[0] if p else now)-last > 75 and now-m.get("poly_asked", 0) > 30:      # nobody was watching, or it doesn't show its offers yet: its own minute prices fill the hole
+        m["poly_asked"] = now; line = line+[x for x in feeds.polymarket_history(m["close"]) if x[0] > last+5 and (not p or x[0] < p[0]-5)]
+    if p and (not line or p[0] > line[-1][0]): line = line+[p]
+    m["poly"] = line
+
 def average(m, now):
     """The exchanges behind Kalshi's price, put together every 2 seconds. -> (their average, the middle one of them), each [[time, price]]. Needs at least 5 of the 7."""
     lines = [L for L in (m["coinbase"], *m["sources"].values()) if L]; keys = [[p[0] for p in L] for L in lines]; mean, middle = [], []
@@ -224,11 +241,11 @@ def average(m, now):
 
 def new_market(o):
     m = dict(ticker=o["ticker"], target=o["target"], close=o["close_ts"], path=[], coinbase=[], kalshi=[], kalshi_trouble="", sources={k: [] for k in feeds.SOURCES}, sources_off={}, up=None, down=None, move=0, move_at=0, trouble="",
-             average=[], middle=[], minutes=[], mids=[], tape=[], tape_id=0, events=[], ai=None, ai_line=[], ai_seen=[math.ceil(r["minutes_left"]) for r in ai.waiting()["looks"] if r["ticker"] == o["ticker"]])
+             average=[], middle=[], minutes=[], mids=[], tape=[], tape_id=0, events=[], odds=[], poly=[], poly_trouble="", ai=None, ai_line=[], ai_seen=[math.ceil(r["minutes_left"]) for r in ai.waiting()["looks"] if r["ticker"] == o["ticker"]])
     try: old = json.loads(LINES.read_text())
     except (OSError, ValueError): old = {}
     if old.get("ticker") and old["ticker"] != m["ticker"]: keep_prices(old)
-    if old.get("ticker") == m["ticker"]: m.update(path=old["path"], coinbase=old["coinbase"], sources={k: old["sources"].get(k, []) for k in feeds.SOURCES}, events=old.get("events", []), ai_line=old.get("ai_line", []))
+    if old.get("ticker") == m["ticker"]: m.update(path=old["path"], coinbase=old["coinbase"], sources={k: old["sources"].get(k, []) for k in feeds.SOURCES}, events=old.get("events", []), ai_line=old.get("ai_line", []), odds=old.get("odds", []), poly=old.get("poly", []))
     return m
 
 def keep_prices(old):
@@ -238,7 +255,7 @@ def keep_prices(old):
     except OSError as e: print(f"  couldn't save the past market's prices: {e}", flush=True)
 
 def keep_lines(m):
-    tmp = LINES.with_suffix(".tmp"); tmp.write_text(json.dumps({k: m[k] for k in ("ticker", "target", "close", "path", "coinbase", "sources", "kalshi", "events", "ai_line")})); tmp.replace(LINES)
+    tmp = LINES.with_suffix(".tmp"); tmp.write_text(json.dumps({k: m[k] for k in ("ticker", "target", "close", "path", "coinbase", "sources", "kalshi", "events", "ai_line", "odds", "poly")})); tmp.replace(LINES)
 
 def follow():
     """Follows the open market from start to end, so both lines are there when you open the page. Faster while a page is open."""
@@ -259,7 +276,7 @@ def follow():
                 p, at = feeds.robinhood(); now = time.time(); m["path"] = m["path"]+[[round(now, 1), round(p, 2)]]
                 if now-m["move_at"] > 60: m["minutes"] = feeds.minutes(); m["move"] = feeds.usual_move(m["minutes"]); m["move_at"] = now
                 b = feeds.book(m["ticker"]); now = time.time(); cfg = load_config()
-                m["up"], m["down"] = (b[s][0][0] if b[s] else None for s in ("up", "down"))
+                m["up"], m["down"] = (b[s][0][0] if b[s] else None for s in ("up", "down")); m["odds"] = m["odds"]+[[round(now, 1), m["up"], m["down"]]]
                 m["average"], m["middle"] = average(m, now)
                 try: new, m["tape_id"] = feeds.trades(m["tape_id"]); m["tape"] = [x for x in m["tape"]+new if x[0] > now-120]
                 except Exception: pass      # the AI does without it for a moment
@@ -285,7 +302,7 @@ def state():
         names.append(dict(key=k, name=name, what=what, on=bool(running[k]), versus=versus.get(k, "") if n and (k == "main" or set(split) == {"Normal"}) else "", eager=level.get(k, 0), choices=eager.choices(k, c) if k in level else predict.CHOICES if k == "predict" else solofilter.CHOICES if k == "filter" else ev.CHOICES if k == "ev" else wide.CHOICES if k == "wide" else winners.CHOICES if k == "winners" else gold.CHOICES if k == "gold" else [dict(every_bot.CHOICES[0], name=every_bot.called(every_bot.settings(c)))] if k == "every" else solo.CHOICES, split=split, guide=guide.rules(k, c, level.get(k)), windows=windows[k], finished=n, won=sum(ledger.right(b) for b in d), profit=round(sum(b["pnl"] for b in d), 2),
                           needed=statistics.mean(b["price"]+(0 if k in ("limit", "ev", "wide") else fee(b["price"])) for b in d) if n else None))
     halt = "The STOP file is on" if stopped() else None; o = gold.settings(c); why = None if halt else blocked(o, [r for r in ledger.read(gold.CSV) if r["ticker"] != gold._now.get("ticker")], dt.date.today()); shiny, seen_gold = gold.known(halt or why and f"The bot has hit its {why}")
-    return dict(now=time.time(), n=_count[0], gold=shiny, stops=dict(stops.summary(), sells=stops.sells(c) and stops.SELL) if stops.on(c) else None, running=on, seen=seen, stopped=stopped(), market=m and {k: v for k, v in m.items() if k not in ("minutes", "mids", "tape", "ai_was")}, exchanges=[["coinbase", "Coinbase"]]+[[k, x[0]] for k, x in feeds.SOURCES.items()], signals={**(_live.get("signals") or {}), **(dict(gold=seen_gold) if seen_gold else {}), **(dict(every=x) if m and (x := every_bot.known(m["ticker"], time.time(), every_bot.settings(c), "The STOP file is on" if stopped() else None)) else {})}, problem=_live.get("problem"), bots=names, bets=every)
+    return dict(now=time.time(), n=_count[0], gold=shiny, stops=dict(stops.summary(), sells=stops.sells(c) and stops.SELL) if stops.on(c) else None, running=on, seen=seen, stopped=stopped(), market=m and {k: v for k, v in m.items() if k not in ("poly_asked", "minutes", "mids", "tape", "ai_was")}, exchanges=[["coinbase", "Coinbase"]]+[[k, x[0]] for k, x in feeds.SOURCES.items()], signals={**(_live.get("signals") or {}), **(dict(gold=seen_gold) if seen_gold else {}), **(dict(every=x) if m and (x := every_bot.known(m["ticker"], time.time(), every_bot.settings(c), "The STOP file is on" if stopped() else None)) else {})}, problem=_live.get("problem"), bots=names, bets=every)
 
 def sharing():
     try: return bool((load_config().get("other_devices") or {}).get("can_look"))
@@ -363,6 +380,7 @@ def let_others_look(port=PORT):
 def serve(port=PORT):
     s = Server(("127.0.0.1", port), Handler); threading.Thread(target=follow, daemon=True).start()
     for k in feeds.SOURCES: threading.Thread(target=track_source, args=(k,), daemon=True).start()
+    threading.Thread(target=track_poly, daemon=True).start()
     threading.Thread(target=let_others_look, daemon=True).start(); ai.start(); return s
 
 def start():

@@ -1,5 +1,5 @@
 """Live prices. Read-only public endpoints: nothing here logs in or can place an order."""
-import datetime as dt, math, statistics, time, requests
+import datetime as dt, email.utils, math, statistics, time, requests
 from concurrent.futures import ThreadPoolExecutor, wait
 KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
 RH_QUOTE = "https://api.robinhood.com/marketdata/forex/quotes/3d961844-d360-45fc-989b-f6fca761d511/"
@@ -114,6 +114,24 @@ def book(ticker):
     b = _get(f"{KALSHI}/markets/{ticker}/orderbook", depth=20)["orderbook_fp"]
     asks = lambda bids: sorted((round(1 - float(p), 4), float(n)) for p, n in bids or [])
     return dict(up=asks(b.get("no_dollars")), down=asks(b.get("yes_dollars")))
+
+POLY = "https://gateway.polymarket.us/v1"      # Polymarket's US app, open data without an account
+def _poly(path, **p):
+    r = _s.get(POLY+path, params=p, timeout=5); return r if r.status_code == 404 else (r.raise_for_status() or r)      # 404: it doesn't show this market's offers yet
+def poly_slug(close): return time.strftime("cpc-btc-updown-15m-%Y-%m-%d-%H%Mz", time.gmtime(close-900))
+
+def polymarket(close):
+    """[time, what Up costs, what Down costs] on Polymarket's US app for the Bitcoin market that closes then, or None if it doesn't show it yet. A side nobody sells is None.
+    Without an account it shows a new picture only every 30 seconds and repeats it in between, so this gives the time the picture was made, not the time it was asked for."""
+    r = _poly(f"/markets/{poly_slug(close)}/bbo")
+    if r.status_code == 404: return None
+    d, h, p = r.json()["marketData"], r.headers, lambda k: float(d[k]["value"]) if d.get(k) else None; made = email.utils.parsedate_to_datetime(h["Last-Modified"]).timestamp() if h.get("Last-Modified") else time.time()-float(h.get("Age") or 0); bid = p("bestBid")
+    return [made, p("bestAsk"), None if bid is None else round(1-bid, 4)]
+
+def polymarket_history(close):
+    """The same at the end of each finished minute of that market. Polymarket names a minute by its start, but the price is the one at its end."""
+    r = _poly("/price-history", symbol=poly_slug(close), fixedInterval="INTERVAL_LIVE", fidelity=1)
+    return [] if r.status_code == 404 else [[x["timestamp"]+60, x["longPrice"], x["shortPrice"]] for x in r.json().get("history") or [] if close-900 < x["timestamp"]+60 <= min(close, time.time())]
 
 def result(ticker):
     m = _get(f"{KALSHI}/markets/{ticker}")["market"]

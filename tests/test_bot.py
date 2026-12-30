@@ -232,6 +232,20 @@ def test_kalshis_exchanges(monkeypatch, tmp_path):
     o = dict(ticker="T", target=100, close_ts=1000); m = view.new_market(o); view.add_price(m, "kraken", 101, 250); view.add_price(m, "kraken", 102, 252); view.add_price(m, "lmax", 103, 250)
     assert m["sources"]["kraken"] == [[160.0, 99.0], [250, 101], [252, 102]] and m["sources"]["lmax"] == [[250, 103]] and len(asked) == 2 and m["sources"]["gemini"] == []
     m["path"] = [[250, 104]]; view.keep_lines(m); again = view.new_market(o); assert again["sources"] == m["sources"] and again["path"] == m["path"] and view.new_market(dict(o, ticker="U"))["path"] == []
+def test_polymarkets_price(monkeypatch, tmp_path):
+    """A repeated picture counts once and at the time it was made, a minute's price belongs to its end, holes are filled from its own history, and a restart keeps both lines."""
+    from bot import view, feeds; import types
+    close = 1798662600; now = [close-880.0]; monkeypatch.setattr(feeds.time, "time", lambda: now[0]); monkeypatch.setattr(view, "LINES", tmp_path/"l.json"); assert feeds.poly_slug(close) == "cpc-btc-updown-15m-2026-12-30-2015z"
+    says = dict(bbo=None, history=[]); asked = []
+    def get(url, params=None, timeout=0):
+        asked.append(url); x = says["bbo"] if url.endswith("/bbo") else dict(history=says["history"]); code = 404 if x is None else 200
+        return types.SimpleNamespace(status_code=code, headers=(says.get("head") or {}), json=lambda: x, raise_for_status=lambda: None)
+    monkeypatch.setattr(feeds._s, "get", get); m = view.new_market(dict(ticker="T", target=1, close_ts=close)); view.add_poly(m); assert m["poly"] == [] and len(asked) == 1
+    now[0] = close-770; says["history"] = [dict(timestamp=close-960+60*i, longPrice=round(.4+i/100, 2), shortPrice=.61) for i in range(4)]; view.add_poly(m); assert m["poly"] == [[close-840, .41, .61], [close-780, .42, .61]]      # the one from before the start and the unfinished minute are left out
+    says.update(bbo=dict(marketData=dict(bestBid=dict(value="0.44"), bestAsk=dict(value="0.45"))), head={"Last-Modified": "Wed, 30 Dec 2026 20:17:20 GMT"}); now[0] = close-750; view.add_poly(m); view.add_poly(m); assert m["poly"][-1] == [close-760, .45, .56] and len(m["poly"]) == 3
+    says["bbo"]["marketData"]["bestAsk"] = None; says["head"] = {"Last-Modified": "Wed, 30 Dec 2026 20:17:50 GMT"}; view.add_poly(m); assert m["poly"][-1] == [close-730, None, .56]
+    m["odds"] = [[close-700, .5, .51]]; view.keep_lines(m); again = view.new_market(dict(ticker="T", target=1, close_ts=close)); assert again["poly"] == m["poly"] and again["odds"] == m["odds"]
+    says["head"] = {"Last-Modified": "Wed, 30 Dec 2026 19:00:00 GMT"}; says["history"] = []; fresh = view.new_market(dict(ticker="U", target=1, close_ts=close)); view.add_poly(fresh); assert fresh["poly"] == []
 def test_stuck_exchange(monkeypatch):
     """An exchange that keeps sending an old price is left out until it moves again. Standing still in a quiet market is fine."""
     from bot import view, feeds; t = [1000.0]
