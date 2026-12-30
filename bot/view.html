@@ -104,6 +104,7 @@ button.link{border:0;background:none;padding:0;color:var(--ink);text-align:left}
 </div>
 <div class="tab" data-tab="results" hidden>
 <section class="card"><div class="head"><h2>Results so far</h2><p class="soft small">About $10 a bet</p></div><div class="scroll"><table id="bots"></table></div><p class="soft small" id="luck" style="margin-top:10px"></p></section>
+<section class="card" id="stopCard" hidden><div class="head"><h2>When should a stop loss sell?</h2><p class="soft small">A test on the Main bot's bets. It sells nothing</p></div><div class="scroll"><table id="stops"></table></div><p class="soft small" id="stopSay" style="margin-top:10px"></p></section>
 <section class="card"><div class="head"><h2>Every bet</h2><div class="tools"><select id="range" aria-label="How far back"><option value="1">Last 24 hours</option><option value="3">Last 3 days</option><option value="7">Last 7 days</option><option value="0">Everything</option></select></div></div><p class="keys" id="betKeys"></p><div id="strip"></div></section>
 <section class="card" id="detail" aria-live="polite"></section>
 <section class="card"><div class="head"><h2 id="listTitle">All bets</h2><div class="tools" id="filter"></div></div><div class="scroll"><table id="list"></table></div><p style="margin-top:12px"><button id="more" hidden>Show more</button></p></section>
@@ -398,6 +399,13 @@ async function drawDetail(b) {
   picked = b;
 }
 
+function drawStops() {      // what selling early would have made on the Main bot's bets
+  const s = S.stops; $('stopCard').hidden = !s; if (!s) return; const n = v => ({className: 'n'}), now = s.open;
+  $('stops').replaceChildren(el('thead', {}, el('tr', {}, ...[['When to sell'], ['Profit', 1], ['Worst fall', 1], ['Bets sold early', 1], ['Would have won', 1], ['Past bets', 1], ['Past worst fall', 1]].map(([t, r]) => el('th', {className: r ? 'n' : ''}, t)))),
+    el('tbody', {}, ...s.ways.map(w => el('tr', {}, el('td', {}, w.name), el('td', n(), s.n ? cash(w.profit) : '—'), el('td', n(), s.n ? usd(w.fall, 2) : '—'), el('td', n(), w.key === 'hold' ? '' : w.sold), el('td', n(), w.key === 'hold' || !w.sold ? '' : `${w.won} of ${w.sold}`), el('td', n(), cash(w.past[0]).replace('.00', '')), el('td', n(), usd(w.past[1]))))));
+  const sold = now ? Object.entries(now.sold).map(([k, p]) => `${s.ways.find(w => w.key === k).name}: would have sold at ${cents(p)}.`) : [];
+  $('stopSay').textContent = `${s.n} finished ${s.n === 1 ? 'bet' : 'bets'} so far. It takes a few hundred to tell the ways apart. ` + (now ? `Main holds ${Side(now.side)} now. ` + (sold.length ? sold.join(' ') : 'None of the ways would have sold yet.') : '') + ' The past columns are 2,133 bets of $10 on its early rule.';
+}
 function drawList() {
   const B = S.bets.filter(b => !only || b.bot === only).reverse(), f = $('filter'); f.replaceChildren(...[['', 'All bots'], ...S.bots.map(b => [b.key, b.name])].map(([k, n]) => el('button', {onclick: () => { only = k; rows = 25; drawList() }, 'aria-pressed': only === k}, n))); $('listTitle').textContent = only ? nameOf(only) + ' bets' : 'All bets';
   const body = el('tbody', {}, ...B.slice(0, rows).map(b => { const go = () => choose(b, true), mark = document.createElementNS(NS, 'svg'); mark.setAttribute('viewBox', '0 0 14 14'); mark.style.cssText = 'display:inline-block;width:13px;height:13px;margin-right:7px;vertical-align:-1px'; mark.setAttribute('aria-hidden', 'true'); sv(mark, 'path', {d: tri(7, 7, b.side === 'up', 5), class: cls(b)});
@@ -488,8 +496,8 @@ function show(t, first) { tab = ['live', 'bots', 'results', 'real', 'ailog'].inc
 for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => show(b.dataset.go); addEventListener('hashchange', () => show(location.hash.slice(1), true));
 function draw() {      // only what's on screen
   drawStatus(); drawSignal(); $('link').textContent = S.look_only || !S.link ? '' : `On another device on the same Wi-Fi, open ${S.link}. It can look but not change anything.`; if (tab === 'live') { drawAI(); drawNow(); drawGlance(); drawSees() } if (tab === 'bots') drawCards(); $('realTab').hidden = !S.real?.possible; $('realTab').textContent = S.real?.on ? 'Real: on' : 'Real'; if (tab === 'real') drawReal(); if (tab === 'ailog') { const k = JSON.stringify(AIS && [AIS.looks, AIS.markets]); if (drawn.ai !== k) { drawn.ai = k; drawLog() } }
-  if (tab !== 'results') return; if (picked && S.market?.ticker === picked.ticker && pick === id(picked)) drawDetail(picked); const k = JSON.stringify([S.bets, S.bots.map(b => b.on), Math.floor(S.now / 300)]);
-  if (drawn.k !== k) { drawn.k = k; drawBots(); drawStrip(); const last = S.bets.at(-1), cur = followLatest ? last : S.bets.find(b => id(b) === pick) || last; if (cur) { pick = id(cur); drawStrip(); drawDetail(cur) } else $('detail').replaceChildren(el('p', {className: 'soft'}, 'No bets yet.')); drawList() }
+  if (tab !== 'results') return; if (picked && S.market?.ticker === picked.ticker && pick === id(picked)) drawDetail(picked); const k = JSON.stringify([S.stops, S.bets, S.bots.map(b => b.on), Math.floor(S.now / 300)]);
+  if (drawn.k !== k) { drawn.k = k; drawBots(); drawStops(); drawStrip(); const last = S.bets.at(-1), cur = followLatest ? last : S.bets.find(b => id(b) === pick) || last; if (cur) { pick = id(cur); drawStrip(); drawDetail(cur) } else $('detail').replaceChildren(el('p', {className: 'soft'}, 'No bets yet.')); drawList() }
 }
 let askedAI = 0;
 async function refresh() {

@@ -2,7 +2,7 @@
 It can change how eager each pretend bot is, and connect and switch real bets (bot/real_money.py). Only this computer and the owner's own devices can do that.
 Other devices on the same Wi-Fi can look, if other_devices is on in config.yaml."""
 import bisect, copy, datetime as dt, gzip, http.server, ipaddress, json, math, re, socket, statistics, threading, time, urllib.parse, webbrowser, zoneinfo
-from . import ai, eager, ev, feeds, gold, guide, ledger, predict, real_money, solo, solofilter
+from . import ai, eager, ev, feeds, gold, guide, ledger, predict, real_money, solo, solofilter, stops
 from .chance import blocked
 from .strategy import ROOT, decide, fee, load_config, moves, needed, stopped
 PORT, PAGE, MARKETS, BEAT = 8777, ROOT/"bot"/"view.html", ROOT/"data"/"view_markets.json", ROOT/"data"/"alive"
@@ -268,7 +268,7 @@ def state():
         names.append(dict(key=k, name=name, what=what, on=bool(running[k]), versus=versus.get(k, "") if n and set(split) == {"Normal"} else "", eager=level.get(k, 0), choices=eager.choices(k, c) if k in level else predict.CHOICES if k == "predict" else solofilter.CHOICES if k == "filter" else ev.CHOICES if k == "ev" else gold.CHOICES if k == "gold" else solo.CHOICES, split=split, guide=guide.rules(k, c, level.get(k)), windows=windows[k], finished=n, won=sum(b["result"] == "won" for b in d), profit=round(sum(b["pnl"] for b in d), 2),
                           needed=statistics.mean(b["price"]+(0 if k in ("limit", "ev") else fee(b["price"])) for b in d) if n else None))
     halt = "The STOP file is on" if stopped() else None; o = gold.settings(c); why = None if halt else blocked(o, [r for r in ledger.read(gold.CSV) if r["ticker"] != gold._now.get("ticker")], dt.date.today()); shiny, seen_gold = gold.known(halt or why and f"The bot has hit its {why}")
-    return dict(now=time.time(), n=_count[0], gold=shiny, running=on, seen=seen, stopped=stopped(), market=m and {k: v for k, v in m.items() if k not in ("minutes", "mids", "tape", "ai_was")}, exchanges=[["coinbase", "Coinbase"]]+[[k, x[0]] for k, x in feeds.SOURCES.items()], signals={**(_live.get("signals") or {}), **(dict(gold=seen_gold) if seen_gold else {})}, problem=_live.get("problem"), bots=names, bets=every)
+    return dict(now=time.time(), n=_count[0], gold=shiny, stops=stops.summary() if stops.on(c) else None, running=on, seen=seen, stopped=stopped(), market=m and {k: v for k, v in m.items() if k not in ("minutes", "mids", "tape", "ai_was")}, exchanges=[["coinbase", "Coinbase"]]+[[k, x[0]] for k, x in feeds.SOURCES.items()], signals={**(_live.get("signals") or {}), **(dict(gold=seen_gold) if seen_gold else {})}, problem=_live.get("problem"), bots=names, bets=every)
 
 def sharing():
     try: return bool((load_config().get("other_devices") or {}).get("can_look"))

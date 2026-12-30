@@ -90,5 +90,8 @@ gold_bot:                   # the main rule at Normal on Kalshi's 15-minute gold
   dollars_per_trade: 10
   max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
 
+stop_test:                  # notes what three kinds of stop loss would have made on the Main bot's bets. It sells nothing and changes no bet
+  enabled: true             # results are on the page's Results tab, and on "Stop loss test" in Obsidian
+
 other_devices:              # opening the live page on another PC, phone or tablet
   can_look: true            # anyone on the same Wi-Fi can look, but only this Mac can move the sliders. false closes it

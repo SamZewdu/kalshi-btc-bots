@@ -639,3 +639,16 @@ def test_ev_on_the_page(tmp_path, monkeypatch):
 def test_ev_verdict(tmp_path, monkeypatch):
     ev, *_ = ev_world(tmp_path, monkeypatch); r = lambda n, d: [dict(ticker=str(i), cost=.5, later=.5+d+(.01 if i % 2 else -.01)) for i in range(n)]
     assert "Too early" in ev.verdict(r(299, .1)) and "Failed" in ev.verdict(r(300, -.01)) and "Passed" in ev.verdict(r(300, .01)) and "Not clear" in ev.verdict(r(300, .0001)) and "Too early" in ev.verdict([])
+def test_stop_ways():
+    from bot import stops
+    assert stops.worth([(.25, 5), (.30, 5)], 10) == pytest.approx(.725) and stops.worth([(.25, 5)], 10) is None
+    assert stops.judge([[9, 60, .01], [8, 55, .02]]) == [] and stops.judge([[9, 60, .06], [8, 50, -.01]]) == ["zero"] and stops.judge([[9, 60, .04], [8, 50, -.01]]) == []
+    assert stops.judge([[9, 60, .01], [8, -1, -.3]]) == ["crossed", "soon"] and stops.judge([[9, 100, .01], [8, 40, -.1]]) == ["soon"] and stops.judge([[9, 100, .01], [8, 60, -.1]]) == [] and stops.judge([[9, 5, .01]]) == []
+def test_stop_test_follows_main_and_sells_nothing(tmp_path, monkeypatch):
+    from bot import stops
+    monkeypatch.setattr(stops, "CSV", tmp_path/"s.csv"); monkeypatch.setattr(stops, "PAGE", tmp_path/"s.md")
+    t = dict(ticker="KXBTC15M-26DEC292315-15", entered="2026-12-29T22:05:00-07:00", side="up", target=100, cost=.75, contracts=10, fee=.1313, result="", pnl=""); r = stops.new(t); book = lambda bid: dict(up=[(bid+.01, 100)], down=[(1-bid, 100)])
+    assert stops.look(r, 9, 160, book(.85)) and r["zero_sold"] == "" and stops.look(r, 8, 90, book(.40)); assert r["zero_sold"] == r["crossed_sold"] == r["soon_sold"] == .4 and r["crossed_pnl"] == pytest.approx(10*(.4-.0168-.75)-.1313, abs=.01)
+    stops.look(r, 7, 200, book(.9)); assert r["crossed_sold"] == .4 and not stops.look(r, 6, 200, dict(up=[], down=[])); stops.save([r]); assert stops.summary()["open"]["sold"]["crossed"] == .4
+    rows = stops.ledger.read(stops.CSV); assert stops.settle(rows, [dict(t, result="won", pnl=2.37)]) and not stops.settle(rows, [dict(t, result="won", pnl=2.37)]); stops.save(rows); s = stops.summary()
+    assert s["n"] == 1 and s["open"] is None and s["ways"][0]["profit"] == 2.37 and s["ways"][2]["profit"] < 0 and s["ways"][2]["won"] == 1 and "1 finished bets" in stops.PAGE.read_text()

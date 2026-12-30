@@ -4,13 +4,14 @@ Run: uv run --no-sync python study/sell_early.py"""
 import sys, numpy as np, pandas as pd; sys.path[:0] = [".", "study"]
 import improve; from improve import feats, fit; from common import D, fee
 STAKE, KEYS = 10, ("oldest", "older", "long")
-def one(k):
+def solo(d): return d.left.between(8, 11) & (d.z.abs() >= 1) & (d.cost < 1/1.2) & (d.spread <= .0301)
+def one(k, pick=solo):
     improve.L = D/k; d = improve.load(); d["part"] = k
-    b = d[d.left.between(8, 11) & (d.z.abs() >= 1) & (d.cost < 1/1.2) & (d.spread <= .0301)].sort_values("ts").drop_duplicates("ticker")
+    b = d[pick(d)].sort_values("ts").drop_duplicates("ticker")
     q = pd.read_parquet(D/k/"quotes.parquet"); q = q[q.ticker.isin(set(b.ticker))].merge(b[["ticker", "close_ts", "floor_strike", "up", "cost"]].rename(columns={"cost": "paid"}).assign(t0=b.ts.values), on="ticker"); q = q[(q.ts > q.t0) & (q.ts < q.close_ts)].copy()
     c = pd.read_parquet(D/k/"coinbase.parquet").set_index("ts").coinbase; c = c.reindex(range(int(c.index.min()), int(c.index.max())+60, 60)).ffill(limit=2); lr = np.log(c).diff(); vol = lr.rolling(60, min_periods=30).std()
     s = np.where(q.up, 1, -1); px = q.ts.map(c); v = q.ts.map(vol)*px; q["left"] = (q.close_ts-q.ts)/60
-    q["lead"] = s*(px-q.floor_strike)/(v*np.sqrt(q.left)); q["last"] = s*q.ts.map(lr)*px/v
+    q["lead"] = s*(px-q.floor_strike)/(v*np.sqrt(q.left)); q["lead_usd"] = s*(px-q.floor_strike); q["last"] = s*q.ts.map(lr)*px/v
     q["sell"] = np.where(q.up, q.bid, 1-q.ask); q["low"] = np.where(q.up, q.bid_low, 1-q.ask_high)
     return d, b, q
 L = {k: one(k) for k in KEYS}; d = pd.concat([L[k][0] for k in KEYS], ignore_index=True); B = pd.concat([L[k][1] for k in KEYS]).sort_values("close_ts").set_index("ticker"); Q = pd.concat([L[k][2] for k in KEYS]).sort_values(["ticker", "ts"])
