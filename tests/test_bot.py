@@ -689,3 +689,22 @@ def test_real_bets_never_sell():
 def test_guide_says_when_main_sells():
     from bot import guide; c = load_config(); said = lambda on: guide.rules("main", {**c, "sell_early": dict(main_bot=on)})["steps"][-1][1]
     assert "it sells" in said(True) and "never sells early" in said(False)
+def test_wide_ev_is_the_same_bot_further_under(tmp_path, monkeypatch):
+    from bot import ev, view, real_money; from bot.ev_wide import wide, compare
+    assert ev.RULE["edge"] == .005 and ev.RULE["keep"] == (.002, .02) and wide.RULE["edge"] == .025 and wide.RULE["keep"] == (.022, .04) and {k: v for k, v in wide.RULE.items() if k not in ("edge", "keep")} == {k: v for k, v in ev.RULE.items() if k not in ("edge", "keep")}
+    assert [wide.offer_at(x) for x in (.605, .625, .3)] == [.58, .60, .27] and ev.offer_at(.605) == .60 and wide.CSV != ev.CSV and wide.PAGE != ev.PAGE and wide._now is not ev._now and ev.TWINS == [wide] and "wide" not in real_money.BOTS
+    assert wide.settings(dict(ev_bot=dict(dollars_per_trade=9)))["dollars_per_trade"] == 5 and ev.settings(dict(ev_wide_bot=dict(enabled=True)))["enabled"] is False
+    r = lambda at, pnl: dict(ticker=at, entered=f"2026-12-29T{at}:00:00-07:00", result="won", contracts=10, cost=.5, pnl=pnl, later=""); x = compare([r("20", 9), r("22", 1)], [r("21", 2)]); assert [y["profit"] for y in x] == [1, 2] and compare([r("20", 9)], []) == []
+def test_both_ev_bots_run_on_the_same_prices(tmp_path, monkeypatch):
+    from bot import ev; from bot.ev_wide import wide
+    T = [1_800_000_000.]; asked = dict(book=0, trades=0); mk = dict(ticker="KXBTC15M-26DEC291745-45", target=50000, close_ts=T[0]+600)
+    for b in (ev, wide): monkeypatch.setattr(b, "CSV", tmp_path/(b.KEY+".csv")); monkeypatch.setattr(b, "PAGE", tmp_path/(b.KEY+".md"))
+    monkeypatch.setattr(ev, "load_config", lambda: dict(ev_bot=dict(enabled=True), ev_wide_bot=dict(enabled=True))); monkeypatch.setattr(wide, "load_config", lambda: {}); monkeypatch.setattr(ev.time, "time", lambda: T[0]); monkeypatch.setattr(ev.time, "sleep", lambda s: T.__setitem__(0, T[0]+s))
+    monkeypatch.setattr(ev.feeds, "open_market", lambda: mk); monkeypatch.setattr(ev.feeds, "usual_move", lambda: 20); monkeypatch.setattr(ev.feeds, "coinbase", lambda: (50000, T[0])); monkeypatch.setattr(ev.feeds, "result", lambda t: (None, None))
+    def book(t): asked["book"] += 1; return dict(up=[(.61, 100)], down=[(.40, 100), (.42, 50)])
+    def trades(url, **k): asked["trades"] += 1; return dict(trades=[], cursor="")
+    monkeypatch.setattr(ev.feeds, "book", book); monkeypatch.setattr(ev.feeds, "_get", trades)
+    class Stop:
+        n = 0
+        def is_set(s): s.n += 1; return s.n > 8
+    ev.run(Stop()); a, b = ev._now["offers"], wide._now["offers"]; assert {x["side"]: x["price"] for x in a} == dict(up=.60, down=.39) and {x["side"]: x["price"] for x in b} == dict(up=.58, down=.37) and asked["book"] == 8 and 0 < asked["trades"] < 8

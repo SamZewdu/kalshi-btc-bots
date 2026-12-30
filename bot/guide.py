@@ -4,6 +4,7 @@ Every number comes from the settings and the bots' own code, at the slider's set
 A new bot in view.BOTS needs its own entry in rules(); a test checks that."""
 import math
 from . import chance, dip, eager, ev, gold, limit, predict, side, solo, solofilter, stops
+from .ev_wide import wide
 from .strategy import fee, needed
 MOVE, START = 20, 60000      # the made-up market in the examples: Bitcoin normally moves $20 a minute, and the target is $60,000
 
@@ -78,8 +79,8 @@ def rules(bot, cfg, level=None):
         return dict(idea="It starts from Kalshi's price, corrects it a little for things Kalshi's price may miss, and buys when a side looks too cheap.", windows=[[14, .75]],
                     steps=[["When it looks", "Once a minute, from 14 minutes left to 1 minute left."], ["Its own chance", "It takes Kalshi's price and adjusts it for how far Bitcoin is from the target, and for small differences between Coinbase, Bitstamp and Kalshi's own Bitcoin price."], ["Compare", f"It buys the better side if its chance beats the price plus Kalshi's fee by at least {c(e)}."], ["Either side", "It may buy the side Bitcoin isn't on, if that side is too cheap."], ["After buying", "It holds to the end. It never sells early, and it makes one bet per market."]],
                     example=f"Down costs {c(p)} and the fee is about {c(fee(p))}. With the {c(e)} edge on top, it only buys if it thinks Down has a chance of at least {100*(p+fee(p)+e):.1f}%.", know="It buys cheaper sides than the Main bot, so it loses more often, but each win pays more. Judge it by profit, not by how often it wins.")
-    if bot == "ev":
-        r, o = ev.RULE, ev.settings(cfg); f = .602; p = ev.offer_at(f); q = ev.offer_at(1-f)
-        return dict(idea="It doesn't guess where Bitcoin is going. It tries to buy a little under the fair price, by making an offer and letting someone sell to it.", windows=[[r["first"], r["last"]]],
+    if bot in ("ev", "wide"):
+        x = ev if bot == "ev" else wide; r, o = x.RULE, x.settings(cfg); f = .602; p = x.offer_at(f); q = x.offer_at(1-f)
+        return dict(idea=("" if x is ev else "The Positive EV bot with one change: it offers further under the fair price. ")+"It doesn't guess where Bitcoin is going. It tries to buy a little under the fair price, by making an offer and letting someone sell to it.", windows=[[r["first"], r["last"]]],
                     steps=[["The fair price", "It sits between the best buyer's and the best seller's price on Kalshi."], ["Two offers", f"With {r['first']} to {r['last']} minutes left, it offers at least {c(r['edge'])} under the fair price, once on Up and once on Down, about {usd(o['dollars_per_trade'])} each. It only offers between {c(r['low'])} and {c(r['high'])}."], ["Only when it's calm", f"If Bitcoin moves as far in {r['over']} seconds as it normally does in {r['jump']:g} minute{'' if r['jump'] == 1 else 's'}, it takes both offers down and waits until {r['wait']} seconds after things calm down."], ["No fee", "Kalshi charges a fee for taking a price right away, not for waiting with an offer."], ["After buying", "It holds to the end. It makes at most one bet on each side per market."]],
-                    example=f"The fair price of Up is {c(f)}, so Down is worth {c(1-f)}. It offers {c(p)} for Up and {c(q)} for Down. If both are bought, the pair cost {c(p+q)} and always pays back $1, because one side has to win.", know="Often only one side gets bought, and it's usually the one that is falling. That is the risk it is testing.")
+                    example=f"The fair price of Up is {c(f)}, so Down is worth {c(1-f)}. It offers {c(p)} for Up and {c(q)} for Down. If both are bought, the pair cost {c(p+q)} and always pays back $1, because one side has to win.", know="Often only one side gets bought, and it's usually the one that is falling. That is the risk it is testing."+("" if x is ev else " Compared with the Positive EV bot, it gets fewer bets, but each one is cheaper. Which matters more is what the two are testing."))
