@@ -36,6 +36,8 @@ real_money:                 # REAL bets on your own Kalshi account, copying the 
   max_loss_per_day: 25      # no new real bet if losing it could take the day's loss past this. Open bets count as lost
   # max_loss_total: 25      # the same, but over all days together. Remove the # in front to use it
   max_worse_cents: 1        # pays at most this much more per contract than the bot saw. Otherwise it buys less, or nothing
+  sell_early: true          # when the Main bot sells early, sell the real copy of that bet too. false = real bets always hold to the end
+  sell_worse_cents: 5       # sells for at most this much less per contract than the bot saw. Otherwise it holds to the end
   most_eager: Normal        # no real bets while that bot's slider is more eager than this
   most_eager_main: Very eager      # the same, for the Main bot only. Very eager = real bets follow it at any setting
 
@@ -105,7 +107,7 @@ winners_bot:                # follows the 20 wallets that won most steadily on P
   max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
 
 sell_early:                 # sell when Bitcoin is on course to cross the target within a minute, going by its speed over the past 3 minutes
-  main_bot: true            # false = the Main bot holds to the end. Real bets always hold to the end, whatever this says
+  main_bot: true            # false = the Main bot holds to the end. Real bets that copy the Main bot sell when it sells
 
 stop_test:                  # compares three ways of selling early with holding, on the Main bot's bets. It decides nothing by itself
   enabled: true             # results are on the page's Results tab, and on "Stop loss test" in Obsidian

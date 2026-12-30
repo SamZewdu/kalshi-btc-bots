@@ -10,7 +10,8 @@ Everything about the account lives in ~/.kalshi-bots, outside the project, so no
     total.json    when the owner had the total loss limit start again. Missing means it counts from the first bet that has a `worth`
     follow.json   which bot it copies. Missing means the Solo bot
     bets.csv      every real bet, written down BEFORE it is sent
-An order is sent once and never again. If the answer gets lost, watch() asks Kalshi what happened. It can only buy, never sell, so it can't close the owner's own bets."""
+An order is sent once and never again. If the answer gets lost, watch() asks Kalshi what happened.
+It sells in one case only: the Main bot sold its bet early, and this is the real copy of that bet. It sells at most what it bought itself, never the owner's own contracts, and it never buys back in."""
 import base64, contextlib, csv, datetime as dt, fcntl, json, os, sys, threading, time, uuid
 from decimal import Decimal, ROUND_DOWN, ROUND_FLOOR
 from pathlib import Path
@@ -21,9 +22,11 @@ from . import eager, feeds, ledger
 from .strategy import FEE_RATE, ROOT, fee, load_config, stopped
 DIR = Path.home()/".kalshi-bots"
 SITE, API = "https://api.elections.kalshi.com", "/trade-api/v2"
-COLS = ["id", "bot", "ticker", "entered", "rule", "side", "bot_cost", "limit", "asked", "status", "why", "order_id", "contracts", "cost", "fee", "confirmed", "result", "settled_at", "pnl", "worth"]      # worth: the whole portfolio when the bet was sized, for the total loss limit
+COLS = ["id", "bot", "ticker", "entered", "rule", "side", "bot_cost", "limit", "asked", "status", "why", "order_id", "contracts", "cost", "fee", "confirmed", "result", "settled_at", "pnl", "worth",      # worth: the whole portfolio when the bet was sized, for the total loss limit
+        "sell", "sell_why", "sell_id", "sell_order", "sell_limit", "bot_sold", "sold", "sold_price", "sold_fee", "sold_sure", "sold_at"]      # the early sale, if there was one. bot_sold is the price the bot saw, sold is how many contracts went
+# sell: sending, filled (all or a part), nothing (nobody bought at our price), refused, skipped, lost. Whatever wasn't sold is held to the end
 # status: sending (sent, or about to be, and the answer isn't known yet), filled, nothing (nobody sold at our price), refused, skipped, lost (never reached Kalshi)
-DEFAULTS = dict(max_worse_cents=1, most_eager="Normal", most_eager_main=None, max_loss_total=None)
+DEFAULTS = dict(max_worse_cents=1, sell_early=True, sell_worse_cents=5, most_eager="Normal", most_eager_main=None, max_loss_total=None)
 TOTAL = 50      # the total loss limit in percent, until the owner saves another
 FRESH, GIVE_UP, STALE, DEAREST = 5, 120, 180, Decimal(".99")      # seconds a bet stays worth copying; seconds before a missing order counts as never placed; seconds a balance is good enough to size a bet; never offers more than this
 BOTS, FIRST = ("solo", "main", "chance", "coinbase", "late98", "middle", "dip", "predict"), "solo"      # the ones it can follow. The limit test only guesses whether its offers would fill, so it isn't one
@@ -65,7 +68,7 @@ def below_best(rows):
         if r["result"]: now = max(0, now*(1+float(r["pnl"])/float(r["worth"]))); best = max(best, now)
     for r in mine:
         if not r["result"]: now *= max(0, 1-at_stake(r)/float(r["worth"]))
-    return 100*(1-now/best)
+    return max(0, 100*(1-now/best))
 
 def total_again():
     """The owner lets real bets go on after the total loss limit: the best point is now. Every bet stays on record, and the daily stop still counts."""
@@ -112,6 +115,8 @@ def _checked(cfg):
     if o["max_loss_total"] is not None and not number(o["max_loss_total"]): raise ValueError("max_loss_total has to be above 0")
     if o["dollars_per_bet"] > o["max_loss_per_day"]: raise ValueError("one real bet can't be bigger than the daily loss stop")
     if type(o["max_worse_cents"]) not in (int, float) or not 0 <= o["max_worse_cents"] <= 5: raise ValueError("max_worse_cents has to be 0 to 5")
+    if type(o["sell_worse_cents"]) not in (int, float) or not 0 <= o["sell_worse_cents"] <= 20: raise ValueError("sell_worse_cents has to be 0 to 20")
+    if type(o["sell_early"]) is not bool: raise ValueError("sell_early has to be true or false")
     o["most_eager_main"] = o["most_eager_main"] or o["most_eager"]      # the Main bot can have its own limit
     if o["most_eager"] not in eager.NAMES or o["most_eager_main"] not in eager.NAMES: raise ValueError("most_eager and most_eager_main have to be one of the slider's names")
     return o
@@ -177,7 +182,7 @@ def _ask(path, **q):
     return r.json()
 
 def _send(order):
-    """The only place that spends money. Called once per bet, and it never tries again."""
+    """The only place that sends an order. Called once per bet and once per early sale, and it never tries again."""
     path = API+"/portfolio/events/orders"
     try: r = _s.post(SITE+path, json=order, headers=_headers("POST", path), timeout=10, allow_redirects=False)
     except requests.RequestException as e: raise Unknown(type(e).__name__)
@@ -212,9 +217,18 @@ def order(id, ticker, side, limit, dollars):
     return dict(ticker=ticker, client_order_id=id, side="bid" if side == "up" else "ask", count=f"{n:.2f}", price=f"{limit if side == 'up' else 1-limit:.4f}", time_in_force="immediate_or_cancel", self_trade_prevention_type="taker_at_cross")
 
 def at_stake(r):
-    """The most a bet without a result can still lose. If the answer isn't known yet, that's all of it."""
+    """The most a bet without a result can still lose. If the answer isn't known yet, that's all of it. What an early sale brought in comes off, at its lowest possible price until Kalshi confirms it. Below zero is a profit that's already certain."""
     n, p = (float(r["contracts"]), float(r["cost"])) if r["status"] == "filled" else (float(r["asked"]), float(r["limit"]))
-    return n*p+(float(r["fee"]) if r["confirmed"] else n*fee(p))
+    return n*p+(float(r["fee"]) if r["confirmed"] else n*fee(p))-came_in(r)
+
+def came_in(r):
+    """Dollars from the early sale, after its fee."""
+    if r.get("sell") != "filled": return 0.0
+    n = float(r["sold"]); p = float(r["sold_price"] if r["sold_sure"] else r["sell_limit"]); return n*p-(float(r["sold_fee"]) if r["sold_sure"] else n*fee(p))
+
+def kept(r):
+    """Contracts it still holds."""
+    return round(float(r["contracts"])-(float(r["sold"]) if r.get("sell") == "filled" else 0), 2)
 
 def lost(rows):
     """Money lost in these bets, counting open ones as lost. Below zero is a profit."""
@@ -269,6 +283,60 @@ def follow(bot, t):
         except Exception as e: _now["trouble"] = f"A bet wasn't copied: {e}"; print(f"  real bets: {type(e).__name__}: {e}", flush=True)
     threading.Thread(target=go).start()
 
+# ---- the early sale
+def sale_order(id, ticker, side, limit, n):
+    """Selling Up is an offer to sell Yes. Selling Down is an offer to buy Yes at a dollar minus our price. reduce_only makes Kalshi itself refuse to go past what the account holds."""
+    return dict(ticker=ticker, client_order_id=id, side="ask" if side == "up" else "bid", count=f"{n:.2f}", price=f"{limit if side == 'up' else 1-limit:.4f}", time_in_force="immediate_or_cancel", self_trade_prevention_type="taker_at_cross", reduce_only=True)
+
+def lowest(price, o):
+    """The least it will take per contract, on Kalshi's price steps."""
+    p = max(Decimal(str(price))-Decimal(str(o["sell_worse_cents"]))/100, Decimal(".01")); step = Decimal(".01") if Decimal(".1") <= p <= Decimal(".9") else Decimal(".001")
+    return p.quantize(step, ROUND_FLOOR)
+
+def sell_copy(bot, ticker, price, at):
+    """Sells the real copy of one bet, once. Returns its row, or None if there is nothing of ours to sell. Whatever isn't sold is held to the end."""
+    ours = lambda r: r["ticker"] == ticker and r["bot"] == bot and r["status"] in ("filled", "sending") and not r["result"] and not r["sell"]
+    r = next((r for r in bets() if ours({**dict.fromkeys(COLS, ""), **r})), None)
+    if not r: return None
+    o = _checked(dict(load_config(), real_money={**dict(dollars_per_bet=1, max_loss_per_day=1), **{k: v for k, v in (load_config().get("real_money") or {}).items() if k in ("sell_early", "sell_worse_cents")}}))      # the bet size and the loss limits don't matter for a sale, so an unknown balance can't block one
+    if not o["sell_early"]: return None
+    limit = lowest(price, o); why = held = None
+    if r["status"] == "sending": why = "it wasn't known yet whether the bet itself went through"
+    else:
+        try: held = own_position(ticker)*(1 if r["side"] == "up" else -1)
+        except (Refused, requests.RequestException, ValueError, KeyError) as e: why = f"couldn't check what your account holds first: {e if isinstance(e, Refused) else type(e).__name__}"
+        else:
+            if held < float(r["contracts"])-.005: why = "your account holds fewer contracts than this bet bought, so you seem to have sold some yourself"
+    with _alone():
+        rows = bets(); r = next((x for x in rows if x["id"] == r["id"] and ours({**dict.fromkeys(COLS, ""), **x})), None)
+        if not r: return None
+        n = float(r["contracts"] or 0); body = sale_order(str(uuid.uuid4()), ticker, r["side"], limit, n)
+        why = why or ("the STOP file is on" if stopped() else "real bets were switched off" if not is_on() else "it took too long to get ready" if time.time()-at > 2*FRESH else None)
+        r.update(sell="skipped" if why else "sending", sell_why=why or "", sell_id="" if why else body["client_order_id"], sell_limit=str(limit), bot_sold=price, sold_at=dt.datetime.now().astimezone().isoformat(timespec="seconds")); _write(rows)
+    if not why:
+        try: id, got = _send(body); new = _sold(r, id, got)
+        except Refused as e: new = dict(sell="refused", sell_why=str(e))
+        except Unknown as e: new = dict(sell_why=f"no clear answer from Kalshi yet ({e})")
+        _change(r["id"], **new); r.update(new)
+    print(f"  REAL SALE {r['side']} {ticker}: {r['sell']} {r['sold']}{', '+r['sell_why'] if r['sell_why'] else ''}", flush=True); return r
+
+def _sold(r, order_id, got):
+    return dict(sell="filled" if got else "nothing", sell_order=order_id, sold=got or "", sell_why="" if got >= float(r["contracts"])-.005 else "only a part was sold" if got else "nobody was buying near that price any more")
+
+def sell(bot, t, price):
+    """The Main bot calls this right after it sold its own bet early. Like follow(), it returns at once and can't disturb the bot."""
+    def go(ticker=t["ticker"], at=time.time()):
+        try: sell_copy(bot, ticker, price, at)
+        except Exception as e: _now["trouble"] = f"A bet wasn't sold early: {e}"; print(f"  real bets: {type(e).__name__}: {e}", flush=True)
+    try:
+        if connected(): threading.Thread(target=go).start()
+    except Exception as e: print(f"  real bets: {type(e).__name__}: {e}", flush=True)
+
+def _fills(order_id, ticker_side):
+    """(contracts, average price of our side, fee) that Kalshi has on record for one order."""
+    f = [x for x in _ask("/portfolio/fills", order_id=order_id, limit=1000)["fills"] if x["order_id"] == order_id]; n = sum(float(x["count_fp"]) for x in f); price = "yes_price_dollars" if ticker_side == "up" else "no_price_dollars"
+    return round(n, 2), round(sum(float(x["count_fp"])*float(x[price]) for x in f)/n, 6) if n else None, round(sum(float(x["fee_cost"]) for x in f), 6)
+
 # ---- afterwards: what really happened
 def sort_out(r):
     """Moves one unfinished bet along: finds an order whose answer got lost, then its real price and fee, then its result."""
@@ -279,11 +347,21 @@ def sort_out(r):
         if o: got = float(o["fill_count_fp"]); _change(r["id"], status="filled" if got else "nothing", order_id=o["order_id"], contracts=got, cost=r["limit"], why="" if got else "nobody was selling at that price any more")
         elif age > GIVE_UP: _change(r["id"], status="lost", why="it never reached Kalshi")
     elif not r["confirmed"]:
-        f = [x for x in _ask("/portfolio/fills", order_id=r["order_id"], limit=1000)["fills"] if x["order_id"] == r["order_id"]]; n = sum(float(x["count_fp"]) for x in f)
-        if n and n > float(r["contracts"])-.005: price = "yes_price_dollars" if r["side"] == "up" else "no_price_dollars"; _change(r["id"], contracts=round(n, 2), cost=round(sum(float(x["count_fp"])*float(x[price]) for x in f)/n, 6), fee=round(sum(float(x["fee_cost"]) for x in f), 6), confirmed="yes")
+        n, cost, paid = _fills(r["order_id"], r["side"])
+        if n and n > float(r["contracts"])-.005: _change(r["id"], contracts=n, cost=cost, fee=paid, confirmed="yes")
+    elif r.get("sell") == "sending":      # the sale's answer got lost. Until it's found, the whole bet counts as at risk
+        age = time.time()-feeds.iso(r["sold_at"])
+        if age < 15: return
+        o = next((x for x in _ask("/portfolio/orders", ticker=r["ticker"], limit=1000)["orders"] if x["client_order_id"] == r["sell_id"]), None)
+        if o: _change(r["id"], **_sold(r, o["order_id"], float(o["fill_count_fp"])))
+        elif age > GIVE_UP: _change(r["id"], sell="lost", sell_why="the sale never reached Kalshi")
+    elif r.get("sell") == "filled" and not r["sold_sure"]:
+        n, price, paid = _fills(r["sell_order"], r["side"])
+        if n and n > float(r["sold"])-.005: _change(r["id"], sold=n, sold_price=price, sold_fee=paid, sold_sure="yes")
+    elif r.get("sell") == "filled" and kept(r) < .005: pnl = round(-at_stake(r), 2); _change(r["id"], result="sold", pnl=pnl, settled_at=""); print(f"  REAL BET {r['ticker']} sold early ${pnl:+.2f}", flush=True)
     else:
         res, val = feeds.result(r["ticker"])
-        if res in ("yes", "no"): ledger.settle(r, res); _change(r["id"], result=r["result"], pnl=r["pnl"], settled_at=val); print(f"  REAL BET {r['ticker']} {r['result']} ${r['pnl']:+.2f}", flush=True)
+        if res in ("yes", "no"): left = kept(r); stake = at_stake(r); ledger.settle(r, res); r["pnl"] = round((left if r["result"] == "won" else 0)-stake, 2); _change(r["id"], result=r["result"], pnl=r["pnl"], settled_at=val); print(f"  REAL BET {r['ticker']} {r['result']} ${r['pnl']:+.2f}", flush=True)
 
 def money():
     """(all the money ready to bet, the part of it that crypto bets can use, the whole portfolio: that money plus what open bets are worth now). Kalshi keeps those apart, and only its own app and website move money across by themselves."""
@@ -382,10 +460,10 @@ def press(j):
 def state():
     """What the page shows. The private key is never part of it."""
     out = dict(possible=sys.platform == "darwin", connected=connected(), on=is_on(), follows=following(), choices=BOTS, public=public(), money=_now["money"], checked=_now["at"], trouble=_now["trouble"], where=MOVE_MONEY, percent=percents(), reset=_reset(), counted=_so_far(), from_now=_before_today() if _now["money"] else None)
-    try: o = settings(load_config()); out.update(stake=o["dollars_per_bet"], stop=o["max_loss_per_day"], total=o["max_loss_total"], total_percent=o.get("total_percent"), worse=o["max_worse_cents"], most=o["most_eager"])
+    try: o = settings(load_config()); out.update(stake=o["dollars_per_bet"], stop=o["max_loss_per_day"], total=o["max_loss_total"], total_percent=o.get("total_percent"), worse=o["max_worse_cents"], sells=o["sell_early"], most=o["most_eager"])
     except Exception as e: out["trouble"] = f"Real bets are blocked: {e}"; o = None
     rows = bets(); done = [r for r in rows if r["result"]]; sure = [r for r in rows if r["confirmed"]]; f = lambda v: float(v) if v not in ("", None) else None
     out["below"] = round(below_best(rows), 2); out["total_hit"] = bool(o) and past_total(rows, o, o["dollars_per_bet"]*1.04)
     if o and out["on"]: out["held"] = over_limit(rows, o, o["dollars_per_bet"]*1.04) or ""
-    return dict(out, today=round(sum(float(r["pnl"]) for r in _today(done)), 2), profit=round(sum(float(r["pnl"]) for r in done), 2), finished=len(done), won=sum(r["result"] == "won" for r in done),
-                worse_by=round(100*sum(float(r["cost"])-float(r["bot_cost"]) for r in sure)/len(sure), 2) if sure else None, bets=[dict(bot=r["bot"], ticker=r["ticker"], at=feeds.iso(r["entered"]), side=r["side"], status=r["status"], why=r["why"], offered=f(r["bot_cost"]), cost=f(r["cost"]), contracts=f(r["contracts"]), fee=f(r["fee"]), confirmed=bool(r["confirmed"]), result=r["result"], pnl=f(r["pnl"])) for r in rows[::-1][:20]])
+    return dict(out, today=round(sum(float(r["pnl"]) for r in _today(done)), 2), profit=round(sum(float(r["pnl"]) for r in done), 2), finished=len(done), won=sum(r["result"] == "won" for r in done), sold=sum(r["result"] == "sold" for r in done),
+                worse_by=round(100*sum(float(r["cost"])-float(r["bot_cost"]) for r in sure)/len(sure), 2) if sure else None, bets=[dict(bot=r["bot"], ticker=r["ticker"], at=feeds.iso(r["entered"]), side=r["side"], status=r["status"], why=r["why"], offered=f(r["bot_cost"]), cost=f(r["cost"]), contracts=f(r["contracts"]), fee=f(r["fee"]), confirmed=bool(r["confirmed"]), result=r["result"], pnl=f(r["pnl"]), sell=r.get("sell") or "", sell_why=r.get("sell_why") or "", sold=f(r.get("sold")), sold_price=f(r.get("sold_price")), bot_sold=f(r.get("bot_sold"))) for r in rows[::-1][:20]])

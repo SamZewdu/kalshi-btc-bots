@@ -104,7 +104,7 @@ def run(minutes=None):
             use = eager.rules(cfg, "main")
             if time.time() - last > 20: settle_open(rows); last = time.time()
             sale = stops.sale(cfg, rows[-1]) if rows else None
-            if sale: ledger.sell(rows[-1], sale); ledger.write(rows); ledger.note(rows[-1]); ledger.scoreboard(rows); print(f"  PRETEND SALE {rows[-1]['ticker']} at {sale['price']} with {sale['left']:.1f} minutes left ${sale['pnl']:+.2f}", flush=True)      # real bets don't copy this, they hold to the end
+            if sale: ledger.sell(rows[-1], sale); ledger.write(rows); real_money.sell("main", rows[-1], sale["price"]); ledger.note(rows[-1]); ledger.scoreboard(rows); print(f"  PRETEND SALE {rows[-1]['ticker']} at {sale['price']} with {sale['left']:.1f} minutes left ${sale['pnl']:+.2f}", flush=True)      # a real copy of this bet is sold too
             if mk is None or time.time() >= mk["close_ts"]:
                 if mk and not any(t["ticker"] == mk["ticker"] for t in rows):
                     ledger.skip(dict(closed=f"{dt.datetime.fromtimestamp(mk['close_ts']):%Y-%m-%d %H:%M}", ticker=mk["ticker"], main=explain(seen, use, "main"), late=explain(seen, use, "late"),

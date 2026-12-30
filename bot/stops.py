@@ -1,5 +1,5 @@
 """Sam's question of 29 Dec: when should a stop loss sell? Follows the Main bot's bets and notes what three ways of selling early would have made, next to holding to the end.
-When sell_early is on, the Main bot sells the way SELL says. Real bets never sell: they hold to the end.
+When sell_early is on, the Main bot sells the way SELL says. A real copy of that bet is then sold too, by bot/real_money.py.
 
 It looks once a minute, just after each full minute, because that is how the test on past bets looked (study/stop_loss.py). A sale is at the price buyers were really offering, and pays a second fee."""
 import csv, json, math, threading, time
@@ -71,7 +71,7 @@ def summary(rows=None):
 
 def page(rows):
     s = summary(rows); money = lambda v: ("-" if v < 0 else "+")+f"${abs(v):.2f}"; c = lambda v: f"{100*float(v):.0f}¢" if v != "" else ""
-    out = ["# Stop loss test", "", "When should a stop loss sell? This follows every new bet of the Main bot and compares three ways of selling early with holding. "+("Since 29 Dec, 10 PM, the Main bot sells when Bitcoin is on course to cross the target within a minute. " if sells(load_config()) else "The Main bot holds to the end. ")+"Real bets always hold to the end.", "", f"**{s['n']} finished bets so far.** It takes a few hundred to tell the ways apart.", "",
+    out = ["# Stop loss test", "", "When should a stop loss sell? This follows every new bet of the Main bot and compares three ways of selling early with holding. "+("Since 29 Dec, 10 PM, the Main bot sells when Bitcoin is on course to cross the target within a minute. " if sells(load_config()) else "The Main bot holds to the end. ")+"Real bets that copy the Main bot sell when it sells.", "", f"**{s['n']} finished bets so far.** It takes a few hundred to tell the ways apart.", "",
            "| When to sell | Profit | Worst fall | Bets sold early | Of those, would have won | Past bets: profit | Past bets: worst fall |", "|---|---|---|---|---|---|---|"]
     out += [f"| {w['name']} | {money(w['profit'])} | ${w['fall']:.2f} | {w['sold'] if w['key'] != 'hold' else ''} | {w['won'] if w['key'] != 'hold' else ''} | ${w['past'][0]} | ${w['past'][1]} |" for w in s["ways"]]
     out += ["", "- It looks once a minute, and not in the last minute.", f"- **On course to cross:** the speed of the past {OVER} minutes would take Bitcoin over the target within a minute.", "- A sale is at the price buyers were really offering, and pays a second fee.", "- The past bets are 2,133 bets at $10 on the Main bot's early rule. See [[Selling early]].", "",

@@ -626,6 +626,52 @@ def test_real_stop_can_start_over(real):
     rm.copy("solo", main_bet("B") | dict(entered=(dt.datetime.now().astimezone()+dt.timedelta(seconds=1)).isoformat())); assert len(real.sent) == 2; rm._change(real.sent[1]["client_order_id"], result="lost", confirmed="yes", pnl="-8"); balance(real, 20); rm.refresh()
     s = rm.state(); assert (s["stop"], s["counted"], s["today"]) == (8.4, -8, -20) and "8.4" in s["held"]; s = rm.press(dict(do="percent", bet=10, stop=30)); assert s["stop"] == 8.4 and s["held"]      # new losses count, also after saving again
     real.cfg["real_money"]["max_loss_total"] = 19; assert "total loss" in rm.over_limit(rm.bets(), rm.settings(real.cfg), .1); d = rm._load("day.json"); (rm.DIR/"day.json").write_text(__import__("json").dumps(dict(d, day="2020-01-01"))); assert rm._reset() is None and rm.state()["counted"] == -20
+def holding(real, n, ticker="S"): real.on["/portfolio/positions"] = (200, dict(market_positions=[dict(ticker=ticker, position_fp=str(n))]))
+def sale_world(real, side="up", held=12.34):
+    """The real copy of a Main bet: 12.34 contracts at 80 cents, confirmed."""
+    rm = real.rm; rm.press(dict(do="follow", bot="main")); r = rm.copy("main", main_bet("S", side=side)); assert r["status"] == "filled"; rm._change(r["id"], confirmed="yes", cost=".8", fee=".14"); holding(real, held if side == "up" else -held); real.sent.clear(); return rm
+def sale_fill(real, n, yes, fee_): real.on["/portfolio/fills"] = (200, dict(fills=[dict(order_id="O1", count_fp=str(n), yes_price_dollars=str(yes), no_price_dollars=str(round(1-yes, 4)), fee_cost=str(fee_))]))
+def go_sell(rm, price=.5, ago=0): return rm.sell_copy("main", "S", price, __import__("time").time()-ago)
+def test_real_sale_from_start_to_end(real):
+    """Sells what the bet bought, once, even when Sam holds more of the same by hand, and the money counts in every total."""
+    rm = sale_world(real, held=50); assert rm.lost(rm.bets()) == pytest.approx(10.012); r = go_sell(rm); o, = real.sent
+    assert (o["side"], o["price"], o["count"], o["reduce_only"], o["time_in_force"]) == ("ask", "0.4500", "12.34", True, "immediate_or_cancel") and r["sell"] == "filled" and go_sell(rm) is None and len(real.sent) == 1
+    assert rm.lost(rm.bets()) == pytest.approx(10.012-12.34*.45+12.34*fee(.45), abs=.01)      # the lowest price it can have got, until Kalshi confirms
+    sale_fill(real, 12.34, .49, .22); rm.look(); rm.look(); b, = rm.bets(); assert (b["result"], float(b["pnl"]), b["sold_price"]) == ("sold", -4.19, "0.49"); s = rm.state(); assert (s["today"], s["finished"], s["won"], s["sold"]) == (-4.19, 1, 0, 1) and s["bets"][0]["sold"] == 12.34 and s["counted"] == -4.19
+    rm._change(b["id"], worth="100"); assert rm.state()["below"] == pytest.approx(4.19) and rm.copy("main", main_bet("S")) is None      # never buys back in
+def test_real_sale_of_down(real):
+    rm = sale_world(real, "down"); go_sell(rm, .3); assert (real.sent[0]["side"], real.sent[0]["price"], real.sent[0]["count"]) == ("bid", "0.7500", "12.34"); sale_fill(real, 12.34, .71, .2); rm.look(); rm.look(); b, = rm.bets(); assert b["sold_price"] == "0.29" and float(b["pnl"]) == pytest.approx(12.34*(.29-.8)-.34, abs=.01)
+    o = dict(sell_worse_cents=5); assert [float(rm.lowest(p, o)) for p in (.03, .12, .505, .97, .98)] == [.01, .07, .45, .92, .93]
+def test_real_sale_of_a_part(real, monkeypatch):
+    """The rest is held to the end, and both parts count."""
+    from bot import feeds
+    for res, won in (("yes", 1), ("no", 0)):
+        (real.rm.DIR/"bets.csv").unlink(missing_ok=True); real.on[ORDERS] = lambda o: (201, dict(order_id="O1", fill_count=o["count"], remaining_count="0.00")); monkeypatch.setattr(feeds, "result", lambda t: (None, None)); rm = sale_world(real); real.on[ORDERS] = (201, dict(order_id="O1", fill_count="5.00", remaining_count="0.00")); assert "part" in go_sell(rm)["sell_why"]
+        sale_fill(real, 5, .5, .09); rm.look(); rm.look(); b, = rm.bets(); assert b["result"] == "" and rm.at_stake(b) == pytest.approx(10.012-2.41) and go_sell(rm) is None
+        monkeypatch.setattr(feeds, "result", lambda t: (res, 1)); rm.look(); b, = rm.bets(); assert b["result"] == ("won" if won else "lost") and float(b["pnl"]) == pytest.approx(7.34*won-10.012+2.41, abs=.01)
+def test_real_sale_that_fails_holds_to_the_end(real, monkeypatch):
+    from bot import feeds
+    rm = sale_world(real); real.on[ORDERS] = (201, dict(order_id="O1", fill_count="0.00", remaining_count="0.00")); r = go_sell(rm); assert r["sell"] == "nothing" and go_sell(rm) is None and len(real.sent) == 1 and rm.at_stake(rm.bets()[0]) == pytest.approx(10.012)
+    monkeypatch.setattr(feeds, "result", lambda t: ("yes", 1)); rm.look(); b, = rm.bets(); assert (b["result"], float(b["pnl"])) == ("won", 2.33) and "nobody" in rm.state()["bets"][0]["sell_why"]
+def test_real_sale_with_a_lost_answer(real, monkeypatch):
+    """Never sent again, and not settled before it's known."""
+    import requests
+    from bot import feeds
+    rm = sale_world(real); real.on[ORDERS] = requests.ReadTimeout(); assert go_sell(rm)["sell"] == "sending" and go_sell(rm) is None and len(real.sent) == 1; id = real.sent[0]["client_order_id"]; monkeypatch.setattr(feeds, "result", lambda t: ("no", 1))
+    back = lambda s: rm._change(rm.bets()[0]["id"], sold_at=main_bet(ago=s)["entered"]); real.on["/portfolio/orders"] = (200, dict(orders=[])); back(60); rm.look(); b, = rm.bets(); assert b["sell"] == "sending" and not b["result"] and rm.at_stake(b) == pytest.approx(10.012)
+    real.on["/portfolio/orders"] = (200, dict(orders=[dict(client_order_id=id, order_id="O1", fill_count_fp="12.34")])); sale_fill(real, 12.34, .5, .22); rm.look(); rm.look(); rm.look(); assert rm.bets()[0]["result"] == "sold" and len(real.sent) == 1
+    rm._change(rm.bets()[0]["id"], result="", pnl="", sell="sending", sold="", sold_sure=""); real.on["/portfolio/orders"] = (200, dict(orders=[])); back(200); rm.look(); assert rm.bets()[0]["sell"] == "lost"; rm.look(); assert rm.bets()[0]["result"] == "lost"
+def test_real_reasons_not_to_sell(real, monkeypatch):
+    def why(change=lambda rm: None, held=12.34, **k):
+        (real.rm.DIR/"bets.csv").unlink(missing_ok=True); real.on["/portfolio/positions"] = (200, dict(market_positions=[])); rm = sale_world(real, held=held); change(rm); r = go_sell(rm, **k); assert not real.sent; return r and r["sell_why"]
+    assert "sold some yourself" in why(held=5) and "sold some yourself" in why(held=-20) and "too long" in why(ago=30) and "switched off" in why(lambda rm: rm.switch(False)); real.rm.switch(True)
+    assert "couldn't check" in why(lambda rm: real.on.update({"/portfolio/positions": (500, {})})) and "itself" in why(lambda rm: rm._change(rm.bets()[0]["id"], status="sending"))
+    assert why(lambda rm: rm._change(rm.bets()[0]["id"], bot="solo")) is None and why(lambda rm: real.cfg["real_money"].update(sell_early=False)) is None; real.cfg["real_money"]["sell_early"] = True
+    assert why(lambda rm: rm._change(rm.bets()[0]["id"], result="won", pnl="1")) is None and why(lambda rm: rm._change(rm.bets()[0]["id"], status="nothing")) is None
+    (real.rm.DIR/"bets.csv").unlink(); holding(real, 0); rm = sale_world(real); monkeypatch.setattr(rm, "stopped", lambda: True); assert "STOP" in go_sell(rm)["sell_why"] and not real.sent
+def test_real_sale_needs_no_balance_and_never_disturbs_main(real, monkeypatch):
+    rm = sale_world(real); (rm.DIR/"amount.json").write_text('{"bet_percent": 10, "stop_percent": 30}'); rm._now["money"] = None; assert go_sell(rm)["sell"] == "filled"
+    import threading; got = threading.Event(); monkeypatch.setattr(rm, "sell_copy", lambda *a: (got.set(), 1/0)); rm.sell("main", dict(ticker="S"), .5); assert got.wait(3)
 def test_real_total_limit(real):
     """Real bets stop before they can fall further below their best point than the limit, on any day, until it is started again. Money moved in or out changes nothing."""
     import json
@@ -717,10 +763,11 @@ def test_main_sells_when_about_to_cross(tmp_path, monkeypatch):
     ledger.sell(t, x); assert t["result"] == "sold" and t["pnl"] == pytest.approx(10*(.5-.0175-.75)-.1313, abs=.01) and ledger.waiting(t) and stops.sale(yes, t) is None and stops.settle([r], [t]) is False
     monkeypatch.setattr(paper.feeds, "result", lambda k: ("yes", "105")); paper.settle_open([t]); assert t["result"] == "sold" and t["would"] == "won" and t["hold_pnl"] == 2.37 and t["pnl"] < 0 and not ledger.waiting(t) and ledger.right(t)
     assert stops.settle([r], [t]) and r["result"] == "won" and r["hold_pnl"] == 2.37 and "sold 1 bets early" in (tmp_path/"v"/"Scoreboard.md").read_text(); back = ledger.read()[0]; assert back["would"] == "won" and view.bet("main", back, .75, 10, back["pnl"], .13)["sold"] == .5
-def test_real_bets_never_sell():
+def test_real_bets_sell_only_when_main_does():
     import inspect; from bot import real_money, stops
-    src = inspect.getsource(real_money); assert "stops" not in src and "ledger.sell(" not in src and '"sold"' not in src
-    assert "real_money" not in inspect.getsource(stops) and inspect.getsource(paper.run).count("real_money.follow(") == 1
+    code = {f.name: f.read_text() for f in (real_money.ROOT/"bot").glob("*.py")}; run = inspect.getsource(paper.run)
+    assert [n for n, c in code.items() if "real_money.sell" in c.replace("real_money.sells", "")] == ["paper.py"] and run.count("real_money.sell(") == 1 and run.index("ledger.sell(") < run.index("real_money.sell(") and run.count("real_money.follow(") == 1
+    assert code["real_money.py"].count("_s.post(") == 1 and code["real_money.py"].count("_send(") == 3 and "import real_money" not in code["stops.py"] and "real_money.s" not in code["stops.py"]
 def test_guide_says_when_main_sells():
     from bot import guide; c = load_config(); said = lambda on: guide.rules("main", {**c, "sell_early": dict(main_bot=on)})["steps"][-1][1]
     assert "it sells" in said(True) and "never sells early" in said(False)
