@@ -101,10 +101,10 @@ def usual_move(past=None):
     c = [x[1] for x in (past or minutes())[-62:-1]]
     return statistics.stdev(math.log(b / a) for a, b in zip(c, c[1:])) * c[-1]
 
-def open_market():
-    """The 15-minute BTC market trading now, or None between markets."""
+def open_market(series="KXBTC15M"):
+    """The 15-minute market trading now (Bitcoin's, unless another is named), or None between markets."""
     now = dt.datetime.now(dt.timezone.utc).timestamp()
-    for m in _get(f"{KALSHI}/markets", series_ticker="KXBTC15M", status="open", limit=5)["markets"]:
+    for m in _get(f"{KALSHI}/markets", series_ticker=series, status="open", limit=5)["markets"]:
         if m.get("floor_strike") and iso(m["open_time"]) <= now < iso(m["close_time"]):
             return dict(ticker=m["ticker"], target=float(m["floor_strike"]), close_ts=iso(m["close_time"]),
                         yes_bid=float(m["yes_bid_dollars"]), yes_ask=float(m["yes_ask_dollars"]))

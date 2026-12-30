@@ -10,6 +10,25 @@ C = load_config(); C["main_rule"].update(min_minutes_left=8, max_minutes_left=11
 C["late_rule"].update(min_minutes_left=1, max_minutes_left=5, max_multiplier=1.2, min_gap_dollars=300); C["price"]["robinhood_offset"] = 0; C["main_rule"]["min_gap_moves"] = C["late_rule"]["min_gap_moves"] = 0      # so the tests don't depend on your settings
 C["money"].update(dollars_per_trade=10, max_loss_per_day=50, max_trades_per_day=3)
 def go(gap, left, up=.7, down=.3): return decide(C, 50000+gap, 50000, left, up, down)[:2]
+def gold_line(now, target=3500, gap=6., step=.8): return [[now-3600+i, target+gap+(step if (i//60) % 2 else 0)] for i in range(3601)]
+def test_gold_rule(tmp_path, monkeypatch):
+    import math; from bot import gold, real_money, view
+    now = 1.8e9//900*900+300; mk = dict(ticker="KXGOLD15M-26DEC292315-15", target=3500, close_ts=now+600); o = gold.settings({}); b = dict(up=[(.75, 500)], down=[(.26, 500)]); v = gold.view(mk, gold_line(now), b, now, o)
+    assert v["side"] == "up" and v["left"] == 10 and .7 < v["move"] < 1 and gold.decide(v) and gold.bet(mk, v)["cost"] == .75 and v["contracts"] == pytest.approx(13.33, abs=.01)
+    no = lambda line=None, book=b, m=mk, at=now: not gold.decide(gold.view(m, gold_line(at) if line is None else line, book, at, o))
+    assert no(gold_line(now, gap=1)) and no(book=dict(up=[(.84, 500)], down=[(.17, 500)])) and no(book=dict(up=[(.75, 500)], down=[(.30, 500)])) and no(book=dict(up=[], down=b["down"])) and no([]) and no(gold_line(now-11)) and no(gold_line(now)[-1200:]) and no(gold_line(now, step=0))
+    assert no(m=dict(mk, close_ts=now+661)) and no(m=dict(mk, close_ts=now+419)); assert gold.view(mk, gold_line(now, gap=-9), b, now, o)["side"] == "down" and gold.view(mk, gold_line(now, gap=0, step=0), b, now, o)["side"] == "up"
+    assert "gold" not in real_money.BOTS and view.close_of(mk["ticker"]) % 900 == 0
+def test_gold_runs_once_per_market_and_settles(tmp_path, monkeypatch):
+    import time; from bot import gold, feeds, view
+    monkeypatch.setattr(gold, "CSV", tmp_path/"g.csv"); monkeypatch.setattr(gold, "PAGE", tmp_path/"g.md"); monkeypatch.setattr(gold, "_now", {}); monkeypatch.setattr(gold, "load_config", lambda: dict(gold_bot=dict(enabled=True))); T = [time.time()//900*900+300.5+900]
+    class Stop:
+        n = 0
+        def is_set(s): s.n += 1; T[0] += 2; return s.n > 40
+    mk = dict(ticker="KXGOLD15M-26DEC292315-15", target=3500, close_ts=T[0]//900*900+900); asked = []
+    monkeypatch.setattr(gold.time, "time", lambda: T[0]); monkeypatch.setattr(gold.time, "sleep", lambda s: None); monkeypatch.setattr(feeds, "open_market", lambda s: asked.append(s) or mk); monkeypatch.setattr(feeds, "kalshi_line", lambda t, since: gold_line(int(T[0]))); monkeypatch.setattr(feeds, "book", lambda t: dict(up=[(.75, 500)], down=[(.26, 500)])); monkeypatch.setattr(feeds, "result", lambda t: (None, None))
+    gold.run(Stop()); rows = gold.ledger.read(gold.CSV); assert len(rows) == 1 and asked == ["KXGOLD15M"] and rows[0]["side"] == "up"; m, q = gold.known(); assert m["ticker"] == mk["ticker"] and q["gap_ok"] and q["price_ok"] and q["side"] == "up"
+    monkeypatch.setattr(feeds, "result", lambda t: ("yes", 3510)); gold.settle(rows); assert rows[0]["result"] == "won" and rows[0]["pnl"] > 3 and "| 1 | 100.0%" in gold.PAGE.read_text(); T[0] = mk["close_ts"]+1; assert gold.known() == (None, None)
 def test_every_bot_has_a_guide_that_follows_its_settings():
     from bot import guide, view
     cfg = load_config(); cfg["main_rule"].update(min_minutes_left=8, max_minutes_left=11, min_multiplier=1.2, min_gap_dollars=0, min_gap_moves=1); text = lambda g: " ".join([g["idea"], g["example"], g["know"], *(x for s in g["steps"] for x in s)])
