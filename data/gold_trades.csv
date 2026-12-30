@@ -1,0 +1,2 @@
+ticker,entered,side,gold,target,gap,minutes_left,ahead,contracts,cost,multiplier,fee,result,settled_at,pnl,eager,need
+KXGOLD15M-26DEC300045-45,2026-12-29T22:34:00-07:00,up,3565.44,3561.24,4.2,11.0,1.06,12.05,0.83,1.205,0.119,won,3565.17,1.93,Normal,3.95
