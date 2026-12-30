@@ -3,7 +3,7 @@
 Every number comes from the settings and the bots' own code, at the slider's setting, so the guide follows along when something changes. Only the sentences are written here.
 A new bot in view.BOTS needs its own entry in rules(); a test checks that."""
 import math
-from . import chance, dip, eager, ev, gold, limit, predict, side, solo, solofilter, stops
+from . import chance, dip, eager, ev, every, gold, limit, predict, side, solo, solofilter, stops
 from .ev_wide import wide
 from .strategy import fee, needed
 MOVE, START = 20, 60000      # the made-up market in the examples: Bitcoin normally moves $20 a minute, and the target is $60,000
@@ -69,6 +69,12 @@ def rules(bot, cfg, level=None):
                     steps=[["Find a bet", f"It looks with {', '.join(looks[:-1])} and {looks[-1]} minutes left. Bitcoin on Coinbase must be {size(a)} from the target, and the side it's on must cost less than {c(r['most'])}."], ["Ask the filter, once", "The filter is a model that learned from past prices. It starts from Kalshi's price, then adjusts it for trends, for whether buyers or sellers are pushing harder, and for futures, options, Ethereum and Solana."],
                            ["Yes or no", "It buys if the filter's chance is higher than the price plus Kalshi's fee. If not, it leaves that market alone, even if the price gets better later."], ["Bets it turns down", "It writes those down too, with how they ended. If they do worse than the ones it bought, the filter works."], ["After buying", "It holds to the end. It never sells early, and it makes one bet per market."]],
                     example=f"With 9 minutes left, Up fits the Solo bot's rule and costs {c(p)}. The fee is about {c(fee(p))}, so the filter has to give Up a chance above {100*(p+fee(p)):.1f}%. At 79% it buys {usd(o['dollars_per_trade'])} of Up. At 74% it doesn't.", know="It bets less often than the Solo bot. The filter looked good on past markets, but it was found after many tries, so only new markets can show whether it works.")
+    if bot == "every":
+        r = every.RULE; o = every.settings(cfg); p = .97
+        return dict(idea="It never sits a market out. It waits for a good reason to buy, and if none comes, it takes the safest bet that is left.", windows=[[14, 0]],
+                    steps=[["A price that looks wrong", f"Once a minute it works out its own chance, like the Prediction bot. If that beats the price and the fee by {c(r['edge'])}, it buys that side."], ["The Main bot's rules", f"With {r['early'][0]} to {r['early'][1]} minutes left it buys if the gap is at least {times(r['ahead'])} and that side costs less than {c(r['cheap'])}. With {r['late'][0]} to {r['late'][1]} minutes left it uses the late rule, with a gap of {usd(r['dollars'])} or more."],
+                           ["A side that's nearly settled", f"From {r['sure_from']} minutes left, it buys a side that costs {c(r['sure'])} or more."], ["The last minute", "If nothing came up, it buys the side Bitcoin is on, whatever it costs."], ["After buying", "It holds to the end. It makes one bet in every market."]],
+                    example=f"No good price shows up all market. With 6 minutes left, Up costs {c(p)}, so it's nearly settled and the bot buys it. If Up wins it makes about {win(p, o['dollars_per_trade'])}. If not, it loses about {lose(p, o['dollars_per_trade'])}.", know="Most of its bets are nearly certain and win only cents, so one loss wipes out many wins. On past markets it came out about even. Use it to see what the waiting bots gain by skipping markets.")
     if bot == "gold":
         r = gold.RULE; o = gold.settings(cfg); looks = [str(n) for n in range(r["first"], r["last"]-1, -1)]; a = dict(min_gap_moves=r["ahead"], min_gap_dollars=0); need = needed(a, 1, 9); p = .75; x = need+.4
         return dict(idea="The Main bot's early rule, used on gold. If gold is already clearly on one side of its target and time is running out, it bets that gold stays there.", windows=[[r["first"], r["last"]-.25]],
