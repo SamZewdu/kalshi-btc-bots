@@ -1,4 +1,5 @@
-"""Sam's question of 29 Dec: when should a stop loss sell? Follows the Main bot's bets and notes what three ways of selling early would have made, next to holding to the end. It sells nothing, and it changes no bet, real or not.
+"""Sam's question of 29 Dec: when should a stop loss sell? Follows the Main bot's bets and notes what three ways of selling early would have made, next to holding to the end.
+When sell_early is on, the Main bot sells the way SELL says. Real bets never sell: they hold to the end.
 
 It looks once a minute, just after each full minute, because that is how the test on past bets looked (study/stop_loss.py). A sale is at the price buyers were really offering, and pays a second fee."""
 import csv, json, math, threading, time
@@ -7,10 +8,20 @@ from .strategy import ROOT, fee, load_config
 CSV, PAGE = ROOT/"data"/"stop_test.csv", ROOT/"vault"/"Stop loss test.md"
 UP, OVER = .05, 3      # "back to 0" counts once the bet was up this much a contract. The speed is measured over this many minutes
 WAYS = dict(zero="Profit back to 0, after being up 5¢ a contract", crossed="Bitcoin has crossed the target", soon="Bitcoin is on course to cross within a minute")
+SELL = "soon"      # the way the Main bot sells
 PAST = dict(hold=(597, 112), zero=(628, 86), crossed=(670, 75), soon=(688, 55))      # dollars made and the worst fall on 2,133 past bets, $10 each
 COLS = ["ticker", "entered", "side", "target", "cost", "contracts", "fee", "looks"]+[f"{w}_{k}" for w in WAYS for k in ("left", "sold", "pnl")]+["result", "hold_pnl"]
 
-def on(cfg): return bool((cfg.get("stop_test") or {}).get("enabled"))
+def sells(cfg): return bool((cfg.get("sell_early") or {}).get("main_bot"))
+def on(cfg): return bool((cfg.get("stop_test") or {}).get("enabled")) or sells(cfg)
+
+def sale(cfg, t):
+    """What the Main bot gets if it sells this bet now, or None. Only within half a minute of the look that said so, never on an old one."""
+    if t["result"] or not sells(cfg): return None
+    from .view import close_of
+    r = next((r for r in ledger.read(CSV)[::-1] if r["ticker"] == t["ticker"]), None); left = (close_of(t["ticker"])-time.time())/60
+    if not r or r[SELL+"_sold"] == "" or not 0 <= float(r[SELL+"_left"])-left <= .5: return None
+    return dict(left=float(r[SELL+"_left"]), price=float(r[SELL+"_sold"]), pnl=float(r[SELL+"_pnl"]))
 
 def worth(asks, n):
     """What a buyer pays for each of n contracts now, or None. Selling one side fills against people who want to buy it, and they show up as sellers of the other side."""
@@ -38,9 +49,9 @@ def new(t): return {**dict.fromkeys(COLS, ""), **{k: t[k] for k in ("ticker", "e
 
 def settle(rows, main):
     """The Main bot already knows how each bet ended."""
-    ends = {t["ticker"]: t for t in main if t["result"]}; changed = False
+    ends = {t["ticker"]: (t["would"], t["hold_pnl"]) if t["result"] == "sold" else (t["result"], t["pnl"]) for t in main if not ledger.waiting(t)}; changed = False
     for r in rows:
-        if r["result"] == "" and r["ticker"] in ends: r.update(result=ends[r["ticker"]]["result"], hold_pnl=ends[r["ticker"]]["pnl"]); changed = True
+        if r["result"] == "" and r["ticker"] in ends: r.update(result=ends[r["ticker"]][0], hold_pnl=ends[r["ticker"]][1]); changed = True
     return changed
 
 def save(rows):
@@ -51,7 +62,7 @@ def save(rows):
 def summary(rows=None):
     """One line for each way: profit, worst fall from a high point, bets it sold, and how many of those would have won."""
     rows = ledger.read(CSV) if rows is None else rows; done = [r for r in rows if r["result"]]; out = []
-    for w, name in dict(hold="Hold to the end (what Main does)", **WAYS).items():
+    for w, name in dict(hold="Hold to the end", **WAYS).items():
         sold = [r for r in done if w != "hold" and r[w+"_sold"] != ""]; total = top = fall = 0.0
         for r in done: total += float(r[w+"_pnl"] if r in sold else r["hold_pnl"]); top = max(top, total); fall = max(fall, top-total)
         out.append(dict(key=w, name=name, profit=round(total, 2), fall=round(fall, 2), sold=len(sold), won=sum(r["result"] == "won" for r in sold), past=PAST[w]))
@@ -60,7 +71,7 @@ def summary(rows=None):
 
 def page(rows):
     s = summary(rows); money = lambda v: ("-" if v < 0 else "+")+f"${abs(v):.2f}"; c = lambda v: f"{100*float(v):.0f}¢" if v != "" else ""
-    out = ["# Stop loss test", "", "When should a stop loss sell? This follows every new bet of the Main bot and notes what selling early would have made. It sells nothing. The Main bot and the real bets hold to the end.", "", f"**{s['n']} finished bets so far.** It takes a few hundred to tell the ways apart.", "",
+    out = ["# Stop loss test", "", "When should a stop loss sell? This follows every new bet of the Main bot and compares three ways of selling early with holding. "+("Since 29 Dec, 10 PM, the Main bot sells when Bitcoin is on course to cross the target within a minute. " if sells(load_config()) else "The Main bot holds to the end. ")+"Real bets always hold to the end.", "", f"**{s['n']} finished bets so far.** It takes a few hundred to tell the ways apart.", "",
            "| When to sell | Profit | Worst fall | Bets sold early | Of those, would have won | Past bets: profit | Past bets: worst fall |", "|---|---|---|---|---|---|---|"]
     out += [f"| {w['name']} | {money(w['profit'])} | ${w['fall']:.2f} | {w['sold'] if w['key'] != 'hold' else ''} | {w['won'] if w['key'] != 'hold' else ''} | ${w['past'][0]} | ${w['past'][1]} |" for w in s["ways"]]
     out += ["", "- It looks once a minute, and not in the last minute.", f"- **On course to cross:** the speed of the past {OVER} minutes would take Bitcoin over the target within a minute.", "- A sale is at the price buyers were really offering, and pays a second fee.", "- The past bets are 2,133 bets at $10 on the Main bot's early rule. See [[Selling early]].", "",

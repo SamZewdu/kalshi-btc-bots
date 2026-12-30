@@ -3,7 +3,7 @@ import csv, datetime as dt
 from . import eager
 from .strategy import ROOT, fee, load_config
 CSV, SKIPS, VAULT = ROOT/"data"/"paper_trades.csv", ROOT/"data"/"skipped_markets.csv", ROOT/"vault"
-COLS = ["ticker","entered","rule","side","robinhood","target","gap","minutes_left","contracts","cost","multiplier","fee","result","settled_at","pnl","eager","need"]
+COLS = ["ticker","entered","rule","side","robinhood","target","gap","minutes_left","contracts","cost","multiplier","fee","result","settled_at","pnl","eager","need","sold_at","sold_left","sold_price","would","hold_pnl"]      # the last five only for a bet it sold early: would is how it ended without selling
 
 def read(path=None):
     path = path or CSV
@@ -28,6 +28,19 @@ def settle(t, result):
     won = (result == "yes") == (t["side"] == "up"); n, c = float(t["contracts"]), float(t["cost"])
     t["result"] = "won" if won else "lost"; t["pnl"] = round(n * won - n * c - float(t["fee"]), 2); return t
 
+def sell(t, sale):
+    """Sold before the end. The bet is over for the bot, and `would` is filled in once the market closes."""
+    t.update(result="sold", pnl=sale["pnl"], sold_at=dt.datetime.now().astimezone().isoformat(timespec="seconds"), sold_left=sale["left"], sold_price=sale["price"], would="", hold_pnl=""); return t
+
+def waiting(t): return not t["result"] or t["result"] == "sold" and not t.get("would")      # Kalshi's answer is still needed
+
+def finish(t, result):
+    """Kalshi's answer, also for a bet that was already sold: then it only notes what holding would have made."""
+    if t["result"] != "sold": return settle(t, result)
+    end = settle(dict(t), result); t["would"], t["hold_pnl"] = end["result"], end["pnl"]; return t
+
+def right(t): return "won" in (t["result"], t.get("would"))      # it had picked the side that won, sold early or not
+
 def day(t): return dt.datetime.fromisoformat(t["entered"]).date()
 
 def note(t):
@@ -50,12 +63,14 @@ def scoreboard(rows):
     done = [t for t in rows if t["result"]]
     def line(name, x):
         if not x: return f"| {name} | 0 | | | |"
-        n = len(x); w = sum(t["result"] == "won" for t in x) / n
+        n = len(x); w = sum(right(t) for t in x) / n
         need = sum(float(t["cost"]) + fee(float(t["cost"])) for t in x) / n
         return f"| {name} | {n} | {w:.1%} | {need:.1%} | ${sum(float(t['pnl']) for t in x):+.2f} |"
     body = ["# Scoreboard", "", f"Pretend money. The bot rewrites this page every 15 minutes, when a market closes. Last update: {dt.datetime.now():%b %-d, %-I:%M %p}.", "",
             "| Rule | Finished trades | Won | Needed to break even | Profit |", "|---|---|---|---|---|", line("Both", done)]
     body += [line(r, [t for t in done if t["rule"] == r]) for r in ("main", "late")]
+    early = [t for t in done if t["result"] == "sold" and t.get("would")]
+    if early: kept = sum(float(t["pnl"])-float(t["hold_pnl"]) for t in early); body += ["", f"It sold {len(early)} bets early. That made ${abs(kept):.2f} {'more' if kept >= 0 else 'less'} than holding them. Won counts a bet it sold as won if its side won in the end."]
     body += eager.table(rows) + ["", "## Settings in use", ""] + settings() + ["", "## By day", "", "| Day | Trades | Profit |", "|---|---|---|"]
     for d in sorted({day(t) for t in done}, reverse=True):
         x = [t for t in done if day(t) == d]; body.append(f"| {d} | {len(x)} | ${sum(float(t['pnl']) for t in x):+.2f} |")

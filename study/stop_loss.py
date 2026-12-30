@@ -21,3 +21,7 @@ def run(title, B, Q):
 def late(d): return d.left.between(1, 5) & (d.gap >= 300) & (d.z.abs() >= 1) & (d.cost >= 1/1.2) & (d.spread <= .0301)
 run("Main's early rule (the same bets as Solo's)", S.B, S.Q)
 P = [S.one(k, late) for k in S.KEYS]; run("Main's late rule", pd.concat([p[1] for p in P]).sort_values("close_ts").set_index("ticker"), pd.concat([p[2] for p in P]).sort_values(["ticker", "ts"]))
+def dip(d):      # the Dip bot: the early rule's pick, bought once that side is 5¢ cheaper and BTC is still half a normal move ahead
+    f = d[S.solo(d)].sort_values("ts").drop_duplicates("ticker").set_index("ticker"); t = d.ticker
+    return (d.ts > t.map(f.ts)) & (d.up == t.map(f.up)) & (d.cost <= t.map(f.cost)-.05+1e-9) & (d.z.abs() >= .5) & (d.left >= 1) & (d.spread <= .0301)
+P = [S.one(k, dip) for k in S.KEYS]; run("The Dip bot's bets", pd.concat([p[1] for p in P]).sort_values("close_ts").set_index("ticker"), pd.concat([p[2] for p in P]).sort_values(["ticker", "ts"]))

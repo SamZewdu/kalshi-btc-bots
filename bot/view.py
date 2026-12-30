@@ -24,7 +24,7 @@ def bet(bot, r, price, n, pnl, cost_fee, entered=None):
     result = r["result"] or "open"
     if bot == "limit" and not n: result = "not filled" if r["result"] or r["seconds_to_fill"] else "waiting"
     return dict(bot=bot, ticker=r["ticker"], at=feeds.iso(entered or r["entered"]), close=close_of(r["ticker"]), side=r["side"], rule=r.get("rule", ""), price=price, contracts=n, staked=round(n*price, 2), fee=cost_fee,
-                gap=float(r["gap"]), left=float(r["minutes_left"]), chance=float(r["chance"]) if r.get("chance") else None, edge=float(r["edge"]) if r.get("edge") else None, eager=eager.at(r), need=float(r["need"]) if r.get("need") else None, first=float(r["first_cost"]) if r.get("first_cost") else None, picked=feeds.iso(r["picked_at"]) if r.get("picked_at") else None, ahead=float(r["ahead"]) if r.get("ahead") else None, result=result, pnl=float(pnl or 0))
+                gap=float(r["gap"]), left=float(r["minutes_left"]), chance=float(r["chance"]) if r.get("chance") else None, edge=float(r["edge"]) if r.get("edge") else None, eager=eager.at(r), need=float(r["need"]) if r.get("need") else None, first=float(r["first_cost"]) if r.get("first_cost") else None, picked=feeds.iso(r["picked_at"]) if r.get("picked_at") else None, ahead=float(r["ahead"]) if r.get("ahead") else None, result=result, pnl=float(pnl or 0), sold=float(r["sold_price"]) if r.get("sold_price") else None, sold_left=float(r["sold_left"]) if r.get("sold_left") else None, would=r.get("would") or None, held=float(r["hold_pnl"]) if r.get("hold_pnl") else None)
 
 def bets():
     f = float; out = [bet("main", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in ledger.read()]
@@ -40,6 +40,8 @@ def bets():
     copy = [r for r in tests if r["test"] == "today" and r["result"]]; total = lambda x, k="pnl": sum(f(r[k]) for r in x); cash = lambda v: f"{'-' if v < 0 else '+'}${abs(v):,.2f}"
     versus = {"coinbase": f"Same rules on Robinhood's price: {cash(total(copy))}", "late98": f"Late rule with no price limit: {cash(total([r for r in copy if r['rule'] == 'late']))}",
               "limit": f"Buying at once on the same signals: {cash(total([r for r in lim if r['result']], 'now_pnl'))}", "dip": f"Buying all its picks at once: {cash(total([r for r in dips if r['result']], 'now_pnl'))}"}
+    early = [r for r in ledger.read() if r["result"] == "sold" and r.get("would")]
+    if early: kept = total(early)-total(early, "hold_pnl"); versus["main"] = f"Sold {len(early)} early. That made ${abs(kept):,.2f} {'more' if kept >= 0 else 'less'} than holding them"
     if any(r["result"] for r in evs): versus["ev"] = f"With a stop at half the price: {cash(total([r for r in evs if r['result']], 'stop_pnl'))}"
     mids = [r["entered"] for r in tests if r["test"] == "middle"]
     if mids: versus["middle"] = f"Same rules on Robinhood's price since it started: {cash(total([r for r in copy if feeds.iso(r['entered']) >= feeds.iso(mids[0])-900]))}"
@@ -263,12 +265,12 @@ def state():
     level = eager.levels(); names = []; m = _live.get("market"); a, b = c["main_rule"], c["late_rule"]; span = lambda r: [r["max_minutes_left"], r["min_minutes_left"]]; frozen = [[11, 8], [5, 1]]
     windows = dict(main=[span(r) for r in (a, b) if r["enabled"]], chance=[[14, 0.75]], coinbase=frozen, middle=frozen, late98=[[5, 1]], limit=[[11, 8], [5, 2]], dip=[[a["max_minutes_left"], 1 if ((_live.get("signals") or {}).get("dip") or {}).get("phase") == "dip" else a["min_minutes_left"]]], solo=[[11, 7.75]], filter=[[11, 7.75]], predict=[[14, 0.75]], ev=[[ev.RULE["first"], ev.RULE["last"]]], gold=[[gold.RULE["first"], gold.RULE["last"]-.25]])
     for k, name, what in BOTS:
-        d = [x for x in every if x["bot"] == k and x["result"] in ("won", "lost")]; n = len(d); split = {}
-        for x in d: z = split.setdefault(x["eager"], dict(n=0, won=0, profit=0)); z["n"] += 1; z["won"] += x["result"] == "won"; z["profit"] = round(z["profit"]+x["pnl"], 2)
-        names.append(dict(key=k, name=name, what=what, on=bool(running[k]), versus=versus.get(k, "") if n and set(split) == {"Normal"} else "", eager=level.get(k, 0), choices=eager.choices(k, c) if k in level else predict.CHOICES if k == "predict" else solofilter.CHOICES if k == "filter" else ev.CHOICES if k == "ev" else gold.CHOICES if k == "gold" else solo.CHOICES, split=split, guide=guide.rules(k, c, level.get(k)), windows=windows[k], finished=n, won=sum(b["result"] == "won" for b in d), profit=round(sum(b["pnl"] for b in d), 2),
+        d = [x for x in every if x["bot"] == k and x["result"] in ("won", "lost", "sold")]; n = len(d); split = {}
+        for x in d: z = split.setdefault(x["eager"], dict(n=0, won=0, profit=0)); z["n"] += 1; z["won"] += ledger.right(x); z["profit"] = round(z["profit"]+x["pnl"], 2)
+        names.append(dict(key=k, name=name, what=what, on=bool(running[k]), versus=versus.get(k, "") if n and (k == "main" or set(split) == {"Normal"}) else "", eager=level.get(k, 0), choices=eager.choices(k, c) if k in level else predict.CHOICES if k == "predict" else solofilter.CHOICES if k == "filter" else ev.CHOICES if k == "ev" else gold.CHOICES if k == "gold" else solo.CHOICES, split=split, guide=guide.rules(k, c, level.get(k)), windows=windows[k], finished=n, won=sum(ledger.right(b) for b in d), profit=round(sum(b["pnl"] for b in d), 2),
                           needed=statistics.mean(b["price"]+(0 if k in ("limit", "ev") else fee(b["price"])) for b in d) if n else None))
     halt = "The STOP file is on" if stopped() else None; o = gold.settings(c); why = None if halt else blocked(o, [r for r in ledger.read(gold.CSV) if r["ticker"] != gold._now.get("ticker")], dt.date.today()); shiny, seen_gold = gold.known(halt or why and f"The bot has hit its {why}")
-    return dict(now=time.time(), n=_count[0], gold=shiny, stops=stops.summary() if stops.on(c) else None, running=on, seen=seen, stopped=stopped(), market=m and {k: v for k, v in m.items() if k not in ("minutes", "mids", "tape", "ai_was")}, exchanges=[["coinbase", "Coinbase"]]+[[k, x[0]] for k, x in feeds.SOURCES.items()], signals={**(_live.get("signals") or {}), **(dict(gold=seen_gold) if seen_gold else {})}, problem=_live.get("problem"), bots=names, bets=every)
+    return dict(now=time.time(), n=_count[0], gold=shiny, stops=dict(stops.summary(), sells=stops.sells(c) and stops.SELL) if stops.on(c) else None, running=on, seen=seen, stopped=stopped(), market=m and {k: v for k, v in m.items() if k not in ("minutes", "mids", "tape", "ai_was")}, exchanges=[["coinbase", "Coinbase"]]+[[k, x[0]] for k, x in feeds.SOURCES.items()], signals={**(_live.get("signals") or {}), **(dict(gold=seen_gold) if seen_gold else {})}, problem=_live.get("problem"), bots=names, bets=every)
 
 def sharing():
     try: return bool((load_config().get("other_devices") or {}).get("can_look"))

@@ -90,7 +90,10 @@ gold_bot:                   # the main rule at Normal on Kalshi's 15-minute gold
   dollars_per_trade: 10
   max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
 
-stop_test:                  # notes what three kinds of stop loss would have made on the Main bot's bets. It sells nothing and changes no bet
+sell_early:                 # sell when Bitcoin is on course to cross the target within a minute, going by its speed over the past 3 minutes
+  main_bot: true            # false = the Main bot holds to the end. Real bets always hold to the end, whatever this says
+
+stop_test:                  # compares three ways of selling early with holding, on the Main bot's bets. It decides nothing by itself
   enabled: true             # results are on the page's Results tab, and on "Stop loss test" in Obsidian
 
 other_devices:              # opening the live page on another PC, phone or tablet

@@ -652,3 +652,21 @@ def test_stop_test_follows_main_and_sells_nothing(tmp_path, monkeypatch):
     stops.look(r, 7, 200, book(.9)); assert r["crossed_sold"] == .4 and not stops.look(r, 6, 200, dict(up=[], down=[])); stops.save([r]); assert stops.summary()["open"]["sold"]["crossed"] == .4
     rows = stops.ledger.read(stops.CSV); assert stops.settle(rows, [dict(t, result="won", pnl=2.37)]) and not stops.settle(rows, [dict(t, result="won", pnl=2.37)]); stops.save(rows); s = stops.summary()
     assert s["n"] == 1 and s["open"] is None and s["ways"][0]["profit"] == 2.37 and s["ways"][2]["profit"] < 0 and s["ways"][2]["won"] == 1 and "1 finished bets" in stops.PAGE.read_text()
+def test_main_sells_when_about_to_cross(tmp_path, monkeypatch):
+    from bot import stops, real_money, guide, view
+    monkeypatch.setattr(stops, "CSV", tmp_path/"s.csv"); monkeypatch.setattr(stops, "PAGE", tmp_path/"s.md"); monkeypatch.setattr(ledger, "CSV", tmp_path/"p.csv"); monkeypatch.setattr(ledger, "SKIPS", tmp_path/"k.csv"); monkeypatch.setattr(ledger, "VAULT", tmp_path/"v")
+    tick = "KXBTC15M-26DEC292315-15"; t = dict(dict.fromkeys(ledger.COLS, ""), ticker=tick, entered="2026-12-29T22:05:00-07:00", rule="main", side="up", target=100, gap=60, minutes_left=9.5, cost=.75, multiplier=1.33, contracts=10, fee=.1313, eager="Normal"); r = stops.new(t); book = lambda bid: dict(up=[(bid+.01, 100)], down=[(1-bid, 100)])
+    yes, no = dict(sell_early=dict(main_bot=True)), dict(stop_test=dict(enabled=True)); at = [view.close_of(tick)-480]; monkeypatch.setattr(stops.time, "time", lambda: at[0])
+    stops.look(r, 9, 200, book(.75)); stops.save([r]); assert stops.sale(yes, t) is None
+    stops.look(r, 8, 140, book(.5)); stops.save([r]); x = stops.sale(yes, t); assert x["price"] == .5 and stops.sale(no, t) is None and stops.on(yes) and stops.on(no) and not stops.on({})
+    at[0] += 40; assert stops.sale(yes, t) is None      # an old look never sells
+    ledger.sell(t, x); assert t["result"] == "sold" and t["pnl"] == pytest.approx(10*(.5-.0175-.75)-.1313, abs=.01) and ledger.waiting(t) and stops.sale(yes, t) is None and stops.settle([r], [t]) is False
+    monkeypatch.setattr(paper.feeds, "result", lambda k: ("yes", "105")); paper.settle_open([t]); assert t["result"] == "sold" and t["would"] == "won" and t["hold_pnl"] == 2.37 and t["pnl"] < 0 and not ledger.waiting(t) and ledger.right(t)
+    assert stops.settle([r], [t]) and r["result"] == "won" and r["hold_pnl"] == 2.37 and "sold 1 bets early" in (tmp_path/"v"/"Scoreboard.md").read_text(); back = ledger.read()[0]; assert back["would"] == "won" and view.bet("main", back, .75, 10, back["pnl"], .13)["sold"] == .5
+def test_real_bets_never_sell():
+    import inspect; from bot import real_money, stops
+    src = inspect.getsource(real_money); assert "stops" not in src and "ledger.sell(" not in src and '"sold"' not in src
+    assert "real_money" not in inspect.getsource(stops) and inspect.getsource(paper.run).count("real_money.follow(") == 1
+def test_guide_says_when_main_sells():
+    from bot import guide; c = load_config(); said = lambda on: guide.rules("main", {**c, "sell_early": dict(main_bot=on)})["steps"][-1][1]
+    assert "it sells" in said(True) and "never sells early" in said(False)

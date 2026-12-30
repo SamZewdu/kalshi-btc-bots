@@ -1,6 +1,6 @@
 """Watch the live market and record pretend trades at prices that were really on offer. Places no orders itself. If the owner switched real bets on, bot/real_money.py copies the bets of the bot the owner chose."""
 import datetime as dt, fcntl, time
-from . import eager, feeds, ledger, real_money
+from . import eager, feeds, ledger, real_money, stops
 from .strategy import ROOT, load_config, decide, fee, moves, needed, stopped
 
 def only_one(path=ROOT/"data"/"running.lock"):
@@ -30,10 +30,10 @@ def blocked(cfg, rows, today):
 def settle_open(rows):
     changed = False
     for t in rows:
-        if t["result"]: continue
+        if not ledger.waiting(t): continue
         res, val = feeds.result(t["ticker"])
         if res in ("yes", "no"):
-            ledger.settle(t, res); t["settled_at"] = val; ledger.note(t); changed = True
+            ledger.finish(t, res); t["settled_at"] = val; ledger.note(t); changed = True
             print(f"  {t['ticker']} {t['result']} ${t['pnl']:+.2f}", flush=True)
     if changed: ledger.write(rows); ledger.scoreboard(rows)
 
@@ -88,7 +88,7 @@ def run(minutes=None):
     from . import solo; solo.start()      # the candidate to run on its own, off unless solo_bot is enabled in config.yaml
     from . import predict; predict.start()      # bets on the research loop's predictions, off unless predict_bot is enabled in config.yaml
     from . import solofilter; solofilter.start()      # the solo rule, when a model agrees with the price, off unless filter_bot is enabled in config.yaml
-    from . import stops; stops.start()      # notes what a stop loss would have made on the Main bot's bets, sells nothing. Off unless stop_test is enabled in config.yaml
+    stops.start()                           # looks once a minute at whether the Main bot should sell early, and compares ways to do it. Off when stop_test and sell_early are both off in config.yaml
     from . import ev; ev.start()            # offers a little under the fair price and waits, off unless ev_bot is enabled in config.yaml
     real_money.start()                      # checks on real bets, if the owner connected a Kalshi account
     from . import view; view.start()        # the live page at http://localhost:8777
@@ -100,6 +100,8 @@ def run(minutes=None):
                 if str(e) != bad: bad = str(e); print(f"config.yaml has a problem, keeping the old settings: {e}", flush=True)
             use = eager.rules(cfg, "main")
             if time.time() - last > 20: settle_open(rows); last = time.time()
+            sale = stops.sale(cfg, rows[-1]) if rows else None
+            if sale: ledger.sell(rows[-1], sale); ledger.write(rows); ledger.note(rows[-1]); ledger.scoreboard(rows); print(f"  PRETEND SALE {rows[-1]['ticker']} at {sale['price']} with {sale['left']:.1f} minutes left ${sale['pnl']:+.2f}", flush=True)      # real bets don't copy this, they hold to the end
             if mk is None or time.time() >= mk["close_ts"]:
                 if mk and not any(t["ticker"] == mk["ticker"] for t in rows):
                     ledger.skip(dict(closed=f"{dt.datetime.fromtimestamp(mk['close_ts']):%Y-%m-%d %H:%M}", ticker=mk["ticker"], main=explain(seen, use, "main"), late=explain(seen, use, "late"),
