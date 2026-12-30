@@ -585,12 +585,31 @@ def test_real_percent_stop_does_not_move_during_the_day(real):
     balance(real, 180.9); assert rm.press(dict(do="percent", bet=10, stop=25))["stop"] == 50      # a $100 deposit counts once it is saved again
     (rm.DIR/"day.json").write_text('{"day": "2020-01-01", "worth": 9999}'); assert rm.state()["stop"] == 50
 def test_real_stop_can_start_over(real):
-    rm = real.rm; go = lambda: rm.press(dict(do="start_over")); assert "percentages" in go()["error"]; balance(real, 40); rm.press(dict(do="percent", bet=10, stop=30)); rm.copy("solo", main_bet("A", ago=3)); assert "still open" in go()["error"]
+    rm = real.rm; go = lambda: rm.press(dict(do="start_over")); assert "percentages" in go()["error"]; balance(real, 40); rm.press(dict(do="percent", bet=10, stop=30, total=100)); rm.copy("solo", main_bet("A", ago=3)); assert "still open" in go()["error"]
     rm._change(real.sent[0]["client_order_id"], result="lost", confirmed="yes", pnl="-12", entered=main_bet(ago=2)["entered"]); balance(real, 28); assert rm.state()["held"]
     s = go(); assert (s["stop"], s["counted"], s["today"], s["finished"], s["held"], s["percent"]) == (8.4, 0, -12, 1, "", (10, 30)) and s["reset"]
     rm.copy("solo", main_bet("B") | dict(entered=(dt.datetime.now().astimezone()+dt.timedelta(seconds=1)).isoformat())); assert len(real.sent) == 2; rm._change(real.sent[1]["client_order_id"], result="lost", confirmed="yes", pnl="-8"); balance(real, 20); rm.refresh()
     s = rm.state(); assert (s["stop"], s["counted"], s["today"]) == (8.4, -8, -20) and "8.4" in s["held"]; s = rm.press(dict(do="percent", bet=10, stop=30)); assert s["stop"] == 8.4 and s["held"]      # new losses count, also after saving again
     real.cfg["real_money"]["max_loss_total"] = 19; assert "total loss" in rm.over_limit(rm.bets(), rm.settings(real.cfg), .1); d = rm._load("day.json"); (rm.DIR/"day.json").write_text(__import__("json").dumps(dict(d, day="2020-01-01"))); assert rm._reset() is None and rm.state()["counted"] == -20
+def test_real_total_limit(real):
+    """Real bets stop before they can fall further below their best point than the limit, on any day, until it is started again. Money moved in or out changes nothing."""
+    import json
+    rm = real.rm; balance(real, 100); s = rm.press(dict(do="percent", bet=10, stop=90)); assert (s["total_percent"], s["below"], s["total_hit"]) == (50, 0, False); rm.press(dict(do="percent", bet=10, stop=90, total=25)); old = dt.datetime.now().astimezone()-dt.timedelta(days=2)
+    def bet(n, pnl, cash):
+        r = rm.copy("solo", main_bet(f"L{n}")); assert r["status"] == "filled", r["why"]; rm._change(r["id"], result="won" if pnl > 0 else "lost", confirmed="yes", pnl=str(pnl), entered=(old+dt.timedelta(minutes=n)).isoformat()); balance(real, cash); (rm.DIR/"day.json").unlink(); rm.refresh(); return rm.state()["below"]
+    assert bet(0, 25, 1125) == 0 and bet(1, -112.5, 12.5) == 10      # up 25%, a $1,000 deposit, down 10%, then nearly all of it taken out
+    assert not rm.state()["held"] and bet(2, -1.25, 11.25) == 19; s = rm.state(); assert s["total_hit"] and "limit, 25% below" in s["held"] and "19.0% below it now" in rm.copy("solo", main_bet("X"))["why"] and len(real.sent) == 3
+    balance(real, 5000); (rm.DIR/"day.json").unlink(); rm.refresh(); assert rm.state()["held"]; s = rm.press(dict(do="percent", bet=10, stop=90, total=35)); assert s["total_percent"] == 35 and not s["held"] and s["below"] == 19
+    for bad in (0, 9, 101, "9", 1.25, True, float("nan")): assert "error" in rm.press(dict(do="percent", bet=10, stop=90, total=bad)) and rm.total_percent() == 35
+    assert rm.press(dict(do="percent", bet=10, stop=90))["total_percent"] == 35; rm.press(dict(do="percent", bet=10, stop=90, total=25)); n = len(rm.bets()); s = rm.press(dict(do="total_again")); assert (s["below"], s["held"], s["finished"]) == (0, "", 3) and len(rm.bets()) == n
+    r = rm.copy("solo", main_bet("Y") | dict(entered=(dt.datetime.now().astimezone()+dt.timedelta(seconds=1)).isoformat())); assert rm.state()["below"] == pytest.approx(10.1, abs=.1) and "still open" in rm.press(dict(do="total_again"))["error"]      # an open bet counts as lost
+    (rm.DIR/"amount.json").write_text(json.dumps(dict(bet_percent=10, stop_percent=90, total_percent="x"))); assert "total loss limit" in rm.state()["trouble"]
+    with pytest.raises(ValueError): rm.copy("solo", main_bet("Z"))
+    assert len(real.sent) == 4
+def test_real_old_bets_do_not_count_for_the_total_limit(real):
+    """Bets written down before the limit existed have no portfolio next to them, and the file still reads and writes."""
+    rm = real.rm; balance(real, 9); rm.press(dict(do="percent", bet=10, stop=90)); old = [c for c in rm.COLS if c != "worth"]; row = dict.fromkeys(old, "") | dict(id="a", bot="main", ticker="OLD", entered=main_bet(ago=9000)["entered"], status="filled", bot_cost=".8", contracts="12", cost=".8", asked="12", limit=".8", fee=".1", confirmed="yes", result="lost", pnl="-9.7")
+    (rm.DIR/"bets.csv").write_text(",".join(old)+"\n"+",".join(str(row[c]) for c in old)+"\n"); assert rm.state()["below"] == 0; rm.copy("solo", main_bet("N")); a, b = rm.bets(); assert a["pnl"] == "-9.7" and a["worth"] == "" and float(b["worth"]) == 9
 def test_real_percentages_need_a_known_balance(real):
     rm = real.rm; rm.press(dict(do="percent", bet=10, stop=30)); rm._now["at"] -= 300; assert "isn't known" in rm.state()["trouble"] and rm.state()["percent"] == (10, 30)
     with pytest.raises(ValueError): rm.copy("solo", main_bet())
