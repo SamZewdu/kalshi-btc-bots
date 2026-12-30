@@ -68,4 +68,4 @@ All of this is on the **Real** tab.
 
 ## What's in here
 
-`bot/` has the bots and their page, `study/` and `research/` have the tests on past markets, and `tests/` checks the code. `SETUP.md` and `deploy/` are the owner's notes for running the bots on a server, and you don't need them.
+`bot/` has the bots and their page, `study/` and `research/` have the tests on past markets, and `tests/` checks the code. `SETUP.md` and `deploy/` are the owner's notes for running the bots on a server, and you don't need them. The `bets-backup` branch has our own bots' paper bets up to the day it was copied.
