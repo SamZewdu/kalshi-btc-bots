@@ -3,7 +3,7 @@
 Every number comes from the settings and the bots' own code, at the slider's setting, so the guide follows along when something changes. Only the sentences are written here.
 A new bot in view.BOTS needs its own entry in rules(); a test checks that."""
 import math
-from . import chance, dip, eager, ev, limit, predict, side, solo
+from . import chance, dip, eager, ev, limit, predict, side, solo, solofilter
 from .strategy import fee, needed
 MOVE, START = 20, 60000      # the made-up market in the examples: Bitcoin normally moves $20 a minute, and the target is $60,000
 
@@ -62,6 +62,12 @@ def rules(bot, cfg, level=None):
         return dict(idea="The Main bot's early rule by itself, with nothing you can change. That makes it a fair, long test of one rule.", windows=[[r["first"], r["last"]-.25]],
                     steps=[["When it looks", f"Only {len(looks)} times per market: with {', '.join(looks[:-1])} and {looks[-1]} minutes left."], ["Which side", "It looks at Bitcoin's price on Coinbase. Above the target means Up, below means Down."], ["The gap", f"It must be {size(a)}."], ["The price", f"That side must cost less than {c(r['most'])}, so a win pays back more than {1/r['most']:g} times the bet."], ["After buying", "It holds to the end. It never sells early, and it makes one bet per market."]],
                     example=example(a, 9, .75, o["dollars_per_trade"]), know="It can skip a market the Main bot buys, because it looks once a minute and the Main bot looks every few seconds. It also has no late rule.")
+    if bot == "filter":
+        r = solo.RULE; o = solofilter.settings(cfg); looks = [str(n) for n in range(r["first"], r["last"]-1, -1)]; a = dict(min_gap_moves=r["ahead"], min_gap_dollars=0, min_minutes_left=r["last"], max_minutes_left=r["first"]); p = .75
+        return dict(idea="The Solo bot's rule finds a bet, then a second opinion decides whether it's worth its price.", windows=[[r["first"], r["last"]-.25]],
+                    steps=[["Find a bet", f"It looks with {', '.join(looks[:-1])} and {looks[-1]} minutes left. Bitcoin on Coinbase must be {size(a)} from the target, and the side it's on must cost less than {c(r['most'])}."], ["Ask the filter, once", "The filter is a model that learned from past prices. It starts from Kalshi's price, then adjusts it for trends, for whether buyers or sellers are pushing harder, and for futures, options, Ethereum and Solana."],
+                           ["Yes or no", "It buys if the filter's chance is higher than the price plus Kalshi's fee. If not, it leaves that market alone, even if the price gets better later."], ["Bets it turns down", "It writes those down too, with how they ended. If they do worse than the ones it bought, the filter works."], ["After buying", "It holds to the end. It never sells early, and it makes one bet per market."]],
+                    example=f"With 9 minutes left, Up fits the Solo bot's rule and costs {c(p)}. The fee is about {c(fee(p))}, so the filter has to give Up a chance above {100*(p+fee(p)):.1f}%. At 79% it buys {usd(o['dollars_per_trade'])} of Up. At 74% it doesn't.", know="It bets less often than the Solo bot. The filter looked good on past markets, but it was found after many tries, so only new markets can show whether it works.")
     if bot == "predict":
         e = predict.EDGE; p = .6
         return dict(idea="It starts from Kalshi's price, corrects it a little for things Kalshi's price may miss, and buys when a side looks too cheap.", windows=[[14, .75]],

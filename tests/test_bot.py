@@ -371,6 +371,49 @@ def test_solo_pass_marks(monkeypatch, tmp_path):
     assert not any(m[0] for m in solo.marks([], o)) and not any(m[0] for m in solo.marks([row(i, True) for i in range(299)], o)) and all(m[0] for m in solo.marks([row(i, i % 14 != 5) for i in range(400)], o))
     assert [m[0] for m in solo.marks([row(i, i % 7 != 5) for i in range(400)], o)][:2] == [True, False]
     solo.page([row(i, i % 14 != 5) for i in range(400)]); assert "**All met.**" in solo.PAGE.read_text(); solo.page([]); assert "Not ready." in solo.PAGE.read_text()
+def filter_world(monkeypatch, tmp_path):      # the solo bot's made-up hour, plus a filter whose answer the test sets
+    from bot import solofilter; solo, so, w, slook, past, now = solo_world(monkeypatch, tmp_path); [monkeypatch.setattr(solofilter, k, tmp_path/k) for k in ("CSV", "LOOKS", "PAGE")]; monkeypatch.setattr(solofilter, "_now", {}); e = dict(move=10, basis=0, split=0)
+    def look(v=0., ready=True, **k): w.update(k); return solofilter.look(dict(ticker="KXBTC15M-26DEC272300-00", close_ts=now+60*w["left"], target=50000), __import__("math").ceil(w["left"]), {**solofilter.DEFAULTS, "enabled": True}, (e, v) if ready else None)
+    return solofilter, w, slook, look, past, now, e
+def test_filter_only_judges_what_solo_would_buy(monkeypatch, tmp_path):
+    """It offers exactly the solo bot's bets, says yes only when the chance beats the price and fee, and the page agrees."""
+    from bot import view; import random; random.seed(6); f, w, slook, look, past, now, e = filter_world(monkeypatch, tmp_path); said = []; o = {**f.DEFAULTS, "enabled": True}
+    for _ in range(900):
+        g = random.choice((-1, 1)); up = random.uniform(.5, .9); s = slook(gap=g*random.uniform(20, 160), up=round(up if g > 0 else 1.01-up, 3), left=random.uniform(7.8, 11.2), one=g*random.uniform(-15, 8), quarter=0, hour=0); v = random.uniform(-3, 3); r = look(v)
+        assert bool(s) == bool(r) and (not s or all(s[k] == r[k] for k in ("side", "cost", "contracts", "gap", "need", "fee")))
+        q = view.filter_signal(o, dict(target=50000, close=now+60*w["left"], minutes=past()), 50000+w["gap"], 0, BOOK(w["up"]), now, dict(said=None, e=e, push=v)); assert (q["state"] == "buy") == bool(r and r["said"] == "yes"), (w, q, r)
+        if r: assert set(f.COLS)|set(f.LOOK) == set(r) and (r["said"] == "yes") == (r["chance"]-r["cost"]-fee(r["cost"]) > 0 or abs(r["edge"]) < 1e-4); said.append(r["said"])
+    assert min(said.count("yes"), said.count("no")) > 40; r = look(0., ready=False, gap=80, up=.78, left=10, one=-5, quarter=30, hour=40); assert r["said"] == "no data" and r["chance"] == ""
+    for seen in (dict(said="no"), dict(said=None), None): assert view.filter_signal(o, dict(target=50000, close=now+600, minutes=past()), 50080, 0, BOOK(.78), now, seen)["state"] != "buy"
+def test_filter_books(monkeypatch, tmp_path):
+    """A yes is a bet, a no is only written down, missing prices mean no bet, and both kinds get their result."""
+    from bot import feeds; f, w, slook, look, past, now, e = filter_world(monkeypatch, tmp_path); o = {**f.DEFAULTS, "enabled": True}; rows, looks = [], []; mk = lambda t: dict(ticker=t, close_ts=now+600, target=50000); T = "KXBTC15M-26DEC27{}-00".format
+    for t, v in (("2300", 3.), ("2315", -3.)): monkeypatch.setattr(f, "prepare", lambda *a, v=v: (e, v)); assert f.turn(mk(T(t)), 10, 9.95, o, rows, looks) and f._now["ticker"] == T(t)
+    assert [r["said"] for r in looks] == ["yes", "no"] and [r["ticker"] for r in rows] == [T("2300")] and f.known(T("2315"))["said"] == "no" and f.known("other") is None
+    def late(*a): raise RuntimeError("no fresh btc prices yet")
+    monkeypatch.setattr(f, "prepare", late); assert not f.turn(mk(T("2330")), 10, 9.95, o, rows, looks) and len(looks) == 2; assert f.turn(mk(T("2330")), 10, 9.8, o, rows, looks) and looks[-1]["said"] == "no data" and len(rows) == 1
+    monkeypatch.setattr(feeds, "result", lambda t: ("yes", "50090")); rows, looks = ledger.read(f.CSV), ledger.read(f.LOOKS); f.settle(rows, looks); assert rows[0]["result"] == "won" and all(r["result"] == "won" for r in looks) and [c[1] for c in f.compare(looks)] == [1, 1] and set(rows[0]) == set(f.COLS)
+    s = f.PAGE.read_text(); assert "Said no" in s and "couldn't decide 1 times" in s and not any(m[0] for m in f.marks(rows, looks, o))
+def test_filter_prices_must_be_fresh(monkeypatch):
+    """A slow price that fails once is used again while it's young enough. A missing Bitcoin minute is never papered over."""
+    import pandas as pd; from bot import filter_signals as fs; at = 1_800_000_000; line = lambda a, b, step: pd.DataFrame(dict(x=1.), index=range(b-(b-a)//step*step, b+1, step)); monkeypatch.setattr(fs, "_have", {}); down = set(); late = {}
+    def ask(k, step):
+        def f(a, b):
+            if k in down: raise OSError(k)
+            return line(a, b-late.get(k, 0), step)
+        return f
+    monkeypatch.setattr(fs, "ASK", {k: ask(k, 3600 if k in ("funding", "dvol") else 60) for k in ("btc", "eth", "sol", "perp", "funding", "dvol")})
+    h = fs.refresh(at); assert len(h["btc"]) == 14*1440 and h["btc"].index[-1] == at; down.update(("dvol", "perp")); assert fs.refresh(at+240)["dvol"].index[-1] == at
+    for bad, when in ((lambda: None, at+900), (lambda: (down.clear(), down.add("btc")), at+960), (lambda: (down.clear(), late.update(eth=60)), at+1020)):
+        bad()
+        with pytest.raises((RuntimeError, OSError)): fs.refresh(when)
+def test_filter_model_and_signals():
+    """The saved model gives the study's answers, and the signals don't change when older or later prices are added."""
+    import numpy as np, pandas as pd; from bot import solofilter as f, filter_signals as fs; m = f.model(); assert m["cut"].shape[0] == 150 and len(m["blend"]) == 14 and len(m["names"]) == 95
+    n = 4*1440; at = 1_800_000_000; g = np.random.default_rng(2); ts = at-60*np.arange(n-1, -1, -1); make = lambda p0: (lambda c: pd.DataFrame(dict(open=np.r_[c[0], c[:-1]], high=np.maximum(c, np.r_[c[0], c[:-1]])+p0*1e-5, low=np.minimum(c, np.r_[c[0], c[:-1]])-p0*1e-5, close=c, vol=(v := g.uniform(5, 50, n)), buy=v*g.uniform(.2, .8, n)), index=ts))(p0*np.exp(np.cumsum(g.normal(0, 4e-4, n))))
+    h = dict(btc=make(5e4), eth=make(3e3), sol=make(150.)); h["perp"] = h["btc"][["close"]]+3; h["funding"] = pd.DataFrame(dict(funding=g.normal(0, 1e-5, 96)), index=at-3600*np.arange(95, -1, -1)); h["dvol"] = pd.DataFrame(dict(dvol=np.full(96, 45.)), index=h["funding"].index)
+    F = fs.build(h, m["charts"], m["after"]); cut = {k: x[x.index <= at-600] for k, x in h.items()}; a, b = fs.build(cut).iloc[-1], F.loc[at-600]; names = [k for k in m["names"] if k != "twin"]; assert np.allclose(a[names].astype(float), b[names].astype(float), atol=1e-3, equal_nan=True)
+    x = f.push(F.iloc[-1], float(F.p.iloc[-1])-50, 10); assert -3 < x < 3 and np.isfinite(F.twin.iloc[-1]); e = dict(move=20, basis=0, split=0); assert f.chance(60, 10, .7, e, .5) > f.chance(60, 10, .7, e, 0.) > f.chance(60, 10, .7, e, -.5)
 def predict_world(monkeypatch, tmp_path):      # a made-up BTC, Bitstamp and Kalshi the prediction bot can look at
     from bot import predict, feeds; import time
     now = 1_800_000_003.; at = 1_800_000_000; w = dict(gap=80, up=.7, k=10, basis=5, apart=0, age=0); monkeypatch.setattr(time, "time", lambda: now); [monkeypatch.setattr(predict, k, tmp_path/k) for k in ("CSV", "LOOKS", "WAITING", "PAGE")]; monkeypatch.setattr(predict, "_extras", {})

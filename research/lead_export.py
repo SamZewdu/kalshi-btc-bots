@@ -1,0 +1,16 @@
+"""Locks the filter for its live test: teaches the trees and the blend exactly as in research/lead.py, and saves them for bot/solofilter.py, which needs no scikit-learn.
+The blend is the study's next step: taught on every past Kalshi market up to 27 Dec 2026. Also saves what the study would say for each row, to check the live bot against.
+  uv run --no-sync --offline --with scikit-learn python research/lead_export.py WHERE.npz"""
+import os, sys, numpy as np, pandas as pd; sys.path[:0] = [".", "study", "research"]
+import wider as w, lead as L; from signals import S; from sklearn.ensemble import HistGradientBoostingClassifier as H
+os.nice(15); d = w.made(tuple(range(14, 0, -1))).astype({"zz": "float32"}); d = d[d.end < w.CUT]; b = w.fit(w.begin(d), d.y.values, 0., 10.); a0 = b(w.begin(d), 0.); names = list(w.ALL)
+start = np.array([b(np.eye(5)[[i]]*1., 0.)[0]-b(np.zeros((1, 5)), 0.)[0] for i in range(5)]+[b(np.zeros((1, 5)), 0.)[0]])      # the starting guess as plain weights
+X = np.column_stack([a0.astype("float32"), d.left.values.astype("float32"), d.zz.values, d[names].values.astype("float32")]); m = H(learning_rate=.03, max_iter=150, max_leaf_nodes=16, min_samples_leaf=3000, l2_regularization=100, random_state=0).fit(X, d.y.values)
+T = [p[0].nodes for p in m._predictors]; size = max(len(t) for t in T); g = lambda k, z: np.array([np.pad(t[k].astype(float), (0, size-len(t)), constant_values=z) for t in T])
+out = dict(names=np.array(names), start=start, base=np.float64(np.ravel(m._baseline_prediction)[0]), feature=g("feature_idx", 0).astype("int16"), cut=g("num_threshold", 0), left=g("left", 0).astype("int16"), right=g("right", 0).astype("int16"), nan_left=g("missing_go_to_left", 0).astype("int8"), leaf=g("is_leaf", 1).astype("int8"), value=g("value", 0)); del X
+F = pd.read_parquet(S/"signals.parquet", columns=["p", "s"]); p, s = F.p, F.s; lags = [1, 3, 6, 10, 15, 25, 40, 60]; Z = np.column_stack([(p-p.shift(k)).values/(s.values*np.sqrt(k)) for k in lags]).clip(-4, 4); nxt = ((p.shift(-15)-p)/(s*np.sqrt(15))).clip(-4, 4).values; ts = p.index.values
+lib = np.isfinite(Z).all(1) & (ts < 1735689600-900) & (ts % 300 == 0) & np.isfinite(nxt); out |= dict(charts=Z[lib].astype("float32"), after=nxt[lib].astype("float32"))      # 2024's charts, for "most similar past charts"
+k = w.kalshi_rows(); v = np.nan_to_num(pd.read_parquet(L.FULL).v.reindex(pd.MultiIndex.from_arrays([k.close_ts.astype(int), k.left])).values); y, q, t = k.yes.values.astype(float), k.q.values, (k.left.values-7)/7
+A = np.column_stack([np.ones(len(k)), t]+[c for n in w.BASE for c in (np.nan_to_num(k[n].values.astype(float)), np.nan_to_num(k[n].values.astype(float))*t)]+[v, v*t]).astype(float); sd = A[k.month.values < w.MONTHS[0]].std(0); sd[0] = 1; B = A/sd; z = np.zeros(B.shape[1]); R = 300.*np.eye(len(z)); R[0, 0] = 1
+for _ in range(12): r = 1/(1+np.exp(-(q+B@z))); z += np.linalg.solve(B.T@(B*(r*(1-r))[:, None])+R, B.T@(y-r)-R@z)
+out["blend"] = z/sd; np.savez_compressed(sys.argv[1], **out); k["push"], k["chance_up"] = v, 1/(1+np.exp(-(q+B@z))); k[["ticker", "close_ts", "ts", "left", "mid", "bid", "ask", "delta", "basis", "vol", "split", "push", "chance_up", "month"]].to_parquet(S/"filter_check.parquet"); print("blend", (z/sd).round(3), "trees", len(T), "charts", lib.sum(), os.path.getsize(sys.argv[1])/1e6, "MB")
