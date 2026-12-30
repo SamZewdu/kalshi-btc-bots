@@ -1,0 +1,13 @@
+2756 gold markets, 2026-11-15 to 2026-12-30. The line's last price against what Kalshi settled on, 2708 markets: within 1 cent 100.0%, median $0.002, worst $0.01; same winner 100.0%
+buy and sell price 8 to 11 minutes left: median 1.0c apart, over 3c 0.0%. A normal minute: $1.35
+THE TEST
+  main rule at Normal                            133 bets, won 81.2%, needed 82.1%, -0.89c a contract (-7.2 to +5.6)
+Only for a feel, not used to choose anything
+  Very careful                                 2 bets
+  Careful                                         15 bets, won 86.7%, needed 82.3%, +4.34c a contract (-11.6 to +17.8)
+  Eager                                          669 bets, won 78.3%, needed 80.8%, -2.43c a contract (-5.0 to +0.4)
+  Very eager                                    1510 bets, won 76.6%, needed 77.8%, -1.14c a contract (-3.3 to +1.0)
+  late: 1 to 5 left, 83.3c or more, 3 moves      909 bets, won 99.8%, needed 99.7%, +0.09c a contract (-0.2 to +0.3)
+  main rule, first half                           70 bets, won 78.6%, needed 82.3%, -3.71c a contract (-13.1 to +6.1)
+  main rule, second half                          63 bets, won 84.1%, needed 81.9%, +2.25c a contract (-7.3 to +10.2)
+  bets a day: 3.4; side Up 44%

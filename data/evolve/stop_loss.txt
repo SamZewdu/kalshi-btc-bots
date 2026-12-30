@@ -1,0 +1,64 @@
+
+Main's early rule (the same bets as Solo's): 2133 bets, won 83.2%, paid 79.8¢
+hold to the end                                    +2.28c (+0.7 to +3.9) $  +597 worst fall $ 112 worst day $ -64
+profit back to 0, any profit first                 +1.28c (+0.0 to +2.6) $  +346 worst fall $  82 worst day $ -35 | sold  676,  73% would have won | against holding -1.00c (-2.06 to +0.02) | oldest -2.22 older -1.13 long -0.73
+profit back to 0, up 5¢ first                      +2.37c (+1.0 to +3.7) $  +628 worst fall $  86 worst day $ -40 | sold  367,  65% would have won | against holding +0.09c (-0.68 to +0.86) | oldest -0.72 older -1.12 long +0.52
+profit back to 0, up 10¢ first                     +2.65c (+1.1 to +4.1) $  +704 worst fall $  96 worst day $ -57 | sold  167,  57% would have won | against holding +0.36c (-0.18 to +0.93) | oldest +0.44 older -0.15 long +0.47
+BTC crossed the target                             +2.54c (+1.2 to +3.9) $  +670 worst fall $  75 worst day $ -61 | sold  475,  32% would have won | against holding +0.25c (-0.67 to +1.20) | oldest -0.89 older +0.17 long +0.50
+BTC on course to cross within a minute             +2.62c (+1.4 to +3.8) $  +688 worst fall $  55 worst day $ -43 | sold  671,  48% would have won | against holding +0.34c (-0.81 to +1.48) | oldest -0.91 older +0.89 long +0.45
+BTC on course to cross within 2 minutes            +1.76c (+0.8 to +2.7) $  +459 worst fall $  70 worst day $ -31 | sold  891,  61% would have won | against holding -0.52c (-1.79 to +0.69) | oldest -1.19 older +0.09 long -0.53
+whichever comes first: 0 (up 5¢ first) or crossed  +2.41c (+1.2 to +3.6) $  +641 worst fall $  70 worst day $ -45 | sold  695,  50% would have won | against holding +0.12c (-0.99 to +1.20) | oldest -1.59 older -0.53 long +0.61
+crossed, and the bet is under what it paid         +2.54c (+1.1 to +3.9) $  +670 worst fall $  75 worst day $ -61 | sold  475,  32% would have won | against holding +0.25c (-0.71 to +1.17) | oldest -0.89 older +0.17 long +0.50
+crossed by half a normal move                      +2.08c (+0.5 to +3.6) $  +542 worst fall $  91 worst day $ -80 | sold  307,  19% would have won | against holding -0.20c (-0.80 to +0.35) | oldest +0.15 older -0.02 long -0.32
+  sold a minute later
+profit back to 0, any profit first                 +1.31c (-0.1 to +2.7) $  +353 worst fall $  90 worst day $ -46 | sold  638,  74% would have won | against holding -0.97c (-1.90 to -0.06) | oldest -2.37 older -1.09 long -0.67
+profit back to 0, up 5¢ first                      +2.16c (+0.7 to +3.6) $  +564 worst fall $  94 worst day $ -51 | sold  323,  68% would have won | against holding -0.13c (-0.77 to +0.52) | oldest -0.68 older -0.83 long +0.14
+profit back to 0, up 10¢ first                     +2.48c (+0.9 to +4.1) $  +654 worst fall $  95 worst day $ -64 | sold  132,  62% would have won | against holding +0.20c (-0.22 to +0.63) | oldest +0.09 older -0.23 long +0.32
+BTC crossed the target                             +2.29c (+0.8 to +3.8) $  +603 worst fall $  93 worst day $ -63 | sold  417,  34% would have won | against holding +0.01c (-0.85 to +0.85) | oldest -1.64 older +0.33 long +0.26
+BTC on course to cross within a minute             +2.27c (+0.9 to +3.5) $  +595 worst fall $  72 worst day $ -48 | sold  608,  49% would have won | against holding -0.01c (-1.06 to +1.05) | oldest -1.11 older +0.42 long +0.10
+BTC on course to cross within 2 minutes            +2.05c (+1.0 to +3.2) $  +534 worst fall $  76 worst day $ -31 | sold  828,  61% would have won | against holding -0.23c (-1.36 to +0.90) | oldest -1.40 older +0.68 long -0.21
+whichever comes first: 0 (up 5¢ first) or crossed  +2.20c (+0.8 to +3.5) $  +578 worst fall $  88 worst day $ -53 | sold  636,  52% would have won | against holding -0.08c (-1.11 to +0.88) | oldest -1.79 older -0.40 long +0.32
+crossed, and the bet is under what it paid         +2.29c (+0.8 to +3.7) $  +603 worst fall $  93 worst day $ -63 | sold  417,  34% would have won | against holding +0.01c (-0.83 to +0.83) | oldest -1.64 older +0.33 long +0.26
+crossed by half a normal move                      +2.05c (+0.4 to +3.6) $  +533 worst fall $ 104 worst day $ -74 | sold  255,  21% would have won | against holding -0.24c (-0.77 to +0.29) | oldest -0.19 older -0.35 long -0.22
+  sold at, against how often those would have won
+profit back to 0, any profit first                 70.9¢, fee 1.3¢, would have won 72.8%
+profit back to 0, up 5¢ first                      67.2¢, fee 1.3¢, would have won 65.4%
+profit back to 0, up 10¢ first                     63.5¢, fee 1.3¢, would have won 57.5%
+BTC crossed the target                             34.2¢, fee 1.4¢, would have won 31.6%
+BTC on course to cross within a minute             50.6¢, fee 1.5¢, would have won 48.0%
+BTC on course to cross within 2 minutes            60.8¢, fee 1.4¢, would have won 60.6%
+whichever comes first: 0 (up 5¢ first) or crossed  51.9¢, fee 1.4¢, would have won 50.1%
+crossed, and the bet is under what it paid         34.2¢, fee 1.4¢, would have won 31.6%
+crossed by half a normal move                      18.4¢, fee 1.0¢, would have won 18.9%
+
+Main's late rule: 2043 bets, won 99.4%, paid 98.7¢
+hold to the end                                    +0.55c (+0.2 to +0.8) $  +117 worst fall $  25 worst day $ -10
+profit back to 0, any profit first                 +0.54c (+0.2 to +0.8) $  +113 worst fall $  23 worst day $ -11 | sold  120,  95% would have won | against holding -0.01c (-0.24 to +0.22) | oldest -0.51 older +0.43 long +0.02
+profit back to 0, up 5¢ first                      +0.55c (+0.2 to +0.8) $  +115 worst fall $  25 worst day $ -10 | sold    2,  50% would have won | against holding -0.01c (-0.02 to +0.00) | oldest +0.00 older +0.00 long -0.01
+profit back to 0, up 10¢ first                     +0.55c (+0.2 to +0.8) $  +117 worst fall $  25 worst day $ -10 | sold    0, nan% would have won | against holding +0.00c (+0.00 to +0.00) | oldest +0.00 older +0.00 long +0.00
+BTC crossed the target                             +0.53c (+0.2 to +0.8) $  +111 worst fall $  27 worst day $ -10 | sold   11,  27% would have won | against holding -0.02c (-0.16 to +0.10) | oldest +0.14 older -0.03 long -0.10
+BTC on course to cross within a minute             +0.52c (+0.3 to +0.8) $  +110 worst fall $  17 worst day $  -9 | sold   49,  78% would have won | against holding -0.03c (-0.29 to +0.25) | oldest +0.17 older +0.17 long -0.22
+BTC on course to cross within 2 minutes            +0.49c (+0.3 to +0.7) $  +103 worst fall $  15 worst day $  -9 | sold  113,  89% would have won | against holding -0.06c (-0.35 to +0.26) | oldest +0.05 older +0.40 long -0.33
+whichever comes first: 0 (up 5¢ first) or crossed  +0.52c (+0.2 to +0.8) $  +110 worst fall $  27 worst day $ -10 | sold   12,  33% would have won | against holding -0.03c (-0.18 to +0.09) | oldest +0.14 older -0.03 long -0.11
+crossed, and the bet is under what it paid         +0.53c (+0.2 to +0.8) $  +111 worst fall $  27 worst day $ -10 | sold   11,  27% would have won | against holding -0.02c (-0.16 to +0.10) | oldest +0.14 older -0.03 long -0.10
+crossed by half a normal move                      +0.53c (+0.2 to +0.8) $  +111 worst fall $  24 worst day $ -10 | sold    6,  17% would have won | against holding -0.02c (-0.12 to +0.03) | oldest +0.05 older +0.01 long -0.08
+  sold a minute later
+profit back to 0, any profit first                 +0.54c (+0.2 to +0.8) $  +114 worst fall $  27 worst day $ -10 | sold  100,  96% would have won | against holding -0.01c (-0.14 to +0.13) | oldest -0.13 older -0.08 long +0.07
+profit back to 0, up 5¢ first                      +0.55c (+0.2 to +0.8) $  +117 worst fall $  25 worst day $ -10 | sold    1, 100% would have won | against holding -0.00c (-0.00 to +0.00) | oldest +0.00 older +0.00 long -0.00
+profit back to 0, up 10¢ first                     +0.55c (+0.2 to +0.9) $  +117 worst fall $  25 worst day $ -10 | sold    0, nan% would have won | against holding +0.00c (+0.00 to +0.00) | oldest +0.00 older +0.00 long +0.00
+BTC crossed the target                             +0.50c (+0.2 to +0.8) $  +106 worst fall $  30 worst day $ -10 | sold    3,  67% would have won | against holding -0.05c (-0.13 to +0.00) | oldest +0.00 older -0.10 long -0.05
+BTC on course to cross within a minute             +0.52c (+0.2 to +0.8) $  +110 worst fall $  30 worst day $ -10 | sold   35,  77% would have won | against holding -0.03c (-0.16 to +0.10) | oldest +0.07 older -0.13 long -0.03
+BTC on course to cross within 2 minutes            +0.45c (+0.1 to +0.7) $   +94 worst fall $  32 worst day $ -10 | sold   87,  91% would have won | against holding -0.11c (-0.25 to +0.05) | oldest -0.14 older -0.19 long -0.05
+whichever comes first: 0 (up 5¢ first) or crossed  +0.50c (+0.2 to +0.8) $  +106 worst fall $  30 worst day $ -10 | sold    4,  75% would have won | against holding -0.05c (-0.13 to +0.00) | oldest +0.00 older -0.10 long -0.05
+crossed, and the bet is under what it paid         +0.50c (+0.2 to +0.8) $  +106 worst fall $  30 worst day $ -10 | sold    3,  67% would have won | against holding -0.05c (-0.13 to +0.00) | oldest +0.00 older -0.10 long -0.05
+crossed by half a normal move                      +0.53c (+0.2 to +0.8) $  +111 worst fall $  25 worst day $ -10 | sold    2,  50% would have won | against holding -0.03c (-0.09 to +0.00) | oldest +0.00 older +0.00 long -0.05
+  sold at, against how often those would have won
+profit back to 0, any profit first                 95.0¢, fee 0.2¢, would have won 95.0%
+profit back to 0, up 5¢ first                      44.0¢, fee 0.4¢, would have won 50.0%
+profit back to 0, up 10¢ first                     nan¢, fee nan¢, would have won nan%
+BTC crossed the target                             24.0¢, fee 1.0¢, would have won 27.3%
+BTC on course to cross within a minute             77.2¢, fee 0.9¢, would have won 77.6%
+BTC on course to cross within 2 minutes            88.8¢, fee 0.5¢, would have won 89.4%
+whichever comes first: 0 (up 5¢ first) or crossed  29.3¢, fee 1.0¢, would have won 33.3%
+crossed, and the bet is under what it paid         24.0¢, fee 1.0¢, would have won 27.3%
+crossed by half a normal move                      8.7¢, fee 0.5¢, would have won 16.7%
