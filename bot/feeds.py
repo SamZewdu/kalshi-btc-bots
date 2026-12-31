@@ -133,6 +133,18 @@ def polymarket_history(close):
     r = _poly("/price-history", symbol=poly_slug(close), fixedInterval="INTERVAL_LIVE", fidelity=1)
     return [] if r.status_code == 404 else [[x["timestamp"]+60, x["longPrice"], x["shortPrice"]] for x in r.json().get("history") or [] if close-900 < x["timestamp"]+60 <= min(close, time.time())]
 
+def poly_book(close):
+    """(when these offers were true, when the picture was made, what Up and Down cost with how many are for sale) on Polymarket's US app, or None if it isn't trading. The picture is renewed every 30 seconds."""
+    r = _poly(f"/markets/{poly_slug(close)}/book")
+    if r.status_code == 404: return None
+    d, h = r.json()["marketData"], r.headers; made = email.utils.parsedate_to_datetime(h["Last-Modified"]).timestamp() if h.get("Last-Modified") else time.time()-float(h.get("Age") or 0)
+    if d.get("state") != "MARKET_STATE_OPEN" or not d.get("transactTime"): return None
+    x = lambda k, f: sorted((round(f(float(q["px"]["value"])), 4), float(q["qty"])) for q in d.get(k) or []); return iso(d["transactTime"]), made, dict(up=x("offers", lambda p: p), down=x("bids", lambda p: 1-p))
+
+def poly_result(close):
+    """yes if Up won on Polymarket, no if Down did, None while it hasn't said."""
+    r = _poly(f"/markets/{poly_slug(close)}/settlement"); v = None if r.status_code == 404 else r.json().get("settlement"); return {1.: "yes", 0.: "no"}.get(float(v)) if v is not None else None
+
 def result(ticker):
     m = _get(f"{KALSHI}/markets/{ticker}")["market"]
     return (m.get("result") or None), m.get("expiration_value")

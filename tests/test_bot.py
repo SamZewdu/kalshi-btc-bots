@@ -994,3 +994,39 @@ def test_favorite_page(tmp_path, monkeypatch):
     r = dict(dict.fromkeys(fav.COLS, ""), ticker="KXBTC15M-26DEC291745-45", entered="2026-12-29T15:35:00-07:00", side="up", btc=1, target=1, gap=50, minutes_left=9, fair=.785, cost=.78, contracts=10, offered=12.82, waited=5, fee=0, later=.8, result="won", pnl=2.2, eager="Normal")
     fav.save([r]); assert "+22.0¢" in fav.PAGE.read_text(); b = [x for x in view.bets({})[0] if x["bot"] == "favorite"]; assert len(b) == 1 and b[0]["pnl"] > 0
     import json; json.dumps(view.ev_signal({}, dict(close=1e9), 1e9-300, None, None, fav.RULE), allow_nan=False)
+def poly_world():
+    import datetime as dt; from bot import polymain as p, view
+    tick = "KXBTC15M-26DEC291745-45"; close = view.close_of(tick); at = lambda left: dt.datetime.fromtimestamp(close-left).astimezone().isoformat(timespec="seconds")
+    main = lambda **k: dict(ticker=tick, entered=at(600), rule="main", side="up", target="50000", gap="80", minutes_left="10", contracts="12.5", cost="0.8", fee="0.14", result="", pnl="", eager="Normal", need="60", **k); book = lambda up=.78, n=500: dict(up=[(up, n)], down=[(round(1.02-up, 2), n)])
+    return p, close, main, book
+def test_poly_copies_main_at_the_first_price_after_it():
+    p, close, main, book = poly_world(); from bot import real_money; pics, asked = [], []; o = p.DEFAULTS; T = close-600
+    d = p.Desk(lambda c: asked.append(c) or pics.pop(0), T-1000); rows, m = [], [main()]
+    assert "poly" not in real_money.BOTS and "real_money" not in (p.ROOT/"bot"/"polymain.py").read_text() and o["fee_rate"] == .0695
+    assert d.step(rows, [], T, o) == [] and not asked      # nothing to copy, so it doesn't ask
+    pics[:] = [(T-12, T-10, book(.60)), (T+18, T+20, book())]; assert d.step(rows, m, T+2, o) == [] and rows == []      # that cheaper price is from before Main decided
+    assert d.step(rows, m, T+10, o) == [] and len(asked) == 1      # the same picture isn't asked for again
+    new = d.step(rows, m, T+21, o); assert asked == [close]*2 and new == rows and rows[0]["cost"] == .78 and rows[0]["contracts"] == 12.82 and rows[0]["waited"] == 18 and rows[0]["main_cost"] == "0.8" and abs(rows[0]["fee"]-12.82*.0695*.78*.22) < 1e-3 and rows[0]["minutes_left"] == 9.7
+    assert d.step(rows, m, T+60, o) == [] and len(rows) == 1 and len(asked) == 2      # once per market
+def test_poly_sells_when_main_sells_and_settles_on_polymarket(monkeypatch):
+    import datetime as dt; p, close, main, book = poly_world(); T, o = close-600, p.DEFAULTS; pics = [(T+5, T+5, book())]; d = p.Desk(lambda c: pics.pop(0), T-1000); rows, m = [], [main()]; d.step(rows, m, T+6, o)
+    m[0].update(result="sold", sold_at=dt.datetime.fromtimestamp(T+300).astimezone().isoformat()); pics[:] = [(T+290, T+290, book(.7)), (T+320, T+320, book(.52))]
+    assert d.step(rows, m, T+301, o) == [] and rows[0]["result"] == ""; assert d.step(rows, m, T+322, o) == rows; r = rows[0]; n, f = 12.82, lambda x: .0695*x*(1-x)
+    assert r["result"] == "sold" and r["sold_price"] == .5 and r["pnl"] == round(n*(.5-f(.5)-.78)-r["fee"], 2) and r["sold_left"] == 4.67      # 52¢ to buy, 50¢ to sell
+    monkeypatch.setattr(p.feeds, "poly_result", lambda c: "yes"); assert not p.settle(rows, close+10) and p.settle(rows, close+90) and r["would"] == "won" and r["hold_pnl"] > 0 and r["result"] == "sold" and not p.settle(rows, close+200)
+def test_poly_misses(monkeypatch):
+    p, close, main, book = poly_world(); T, o = close-600, p.DEFAULTS; d = p.Desk(lambda c: (T+5, T+5, dict(up=[], down=[(.01, 9)])), T-1000); rows = []; assert d.step(rows, [main()], T+6, o) == []; d.step(rows, [main()], T+80, o); assert rows[0]["result"] == "missed" and rows[0]["why"] == p.EMPTY and p.bought(rows) == [] and not p.settle(rows, close+99)
+    d = p.Desk(lambda c: None, T-1000); rows = []; d.step(rows, [main()], T+6, o); d.step(rows, [main()], T+80, o); assert rows[0]["why"] == p.OLD
+    d = p.Desk(None, T+500); rows = []; assert d.step(rows, [main()], T+501, o) == [] and rows == []      # a bet from before this bot started
+def test_poly_page_and_card(tmp_path, monkeypatch):
+    import json, re; from bot import view, ledger; p, close, main, book = poly_world(); monkeypatch.setattr(p, "CSV", tmp_path/"p.csv"); monkeypatch.setattr(p, "PAGE", tmp_path/"p.md"); monkeypatch.setattr(ledger, "CSV", tmp_path/"m.csv"); p.save([])
+    a = p.buy(main(), close-580, book(), p.DEFAULTS); b = {**dict.fromkeys(p.COLS, ""), **{k: v for k, v in main().items() if k in p.COLS}, "ticker": "KXBTC15M-26DEC291800-00", "main_cost": "0.99", "result": "missed", "why": p.EMPTY}
+    assert p.known(a["ticker"], [main()], [])["phase"] == "price" and p.known(a["ticker"], [], [])["phase"] == "main" and p.known(b["ticker"], [], [b])["phase"] == "missed"; json.dumps(p.known(a["ticker"], [main()], [a]), allow_nan=False)
+    ledger.settle(a, "yes"); ledger.write([dict(main(), result="won", pnl="2.36")]); p.save([a, b]); t = p.PAGE.read_text(); assert "| Polymarket | 1 | 78.0¢ |" in t and "| Kalshi (Main bot) | 1 | 80.0¢ |" in t and "missed 1 of Main's 2" in t
+    out, versus, known = view.bets({}); x = [q for q in out if q["bot"] == "poly"]; assert len(x) == 1 and x[0]["main_price"] == .8 and x[0]["result"] == "won" and known["poly"]["profit"] > 0 and "same bets: +$" in versus["poly"]
+def test_polymarkets_offers_and_answer(monkeypatch):
+    from bot import feeds; import types; ans = lambda j, code=200, h={}: types.SimpleNamespace(status_code=code, headers=h, json=lambda: j); q = lambda p, n: dict(px=dict(value=p), qty=n)
+    d = dict(state="MARKET_STATE_OPEN", transactTime="2026-12-31T19:19:42.5Z", offers=[q("0.58", "5"), q("0.57", "3")], bids=[q("0.55", "4"), q("0.56", "2")]); monkeypatch.setattr(feeds, "_poly", lambda path, **k: ans(dict(marketData=d), h={"Last-Modified": "Thu, 31 Dec 2026 19:19:45 GMT"}))
+    taken, made, b = feeds.poly_book(1); assert made-taken == 2.5 and b == dict(up=[(.57, 3), (.58, 5)], down=[(.44, 2), (.45, 4)]); d["state"] = "MARKET_STATE_HALTED"; assert feeds.poly_book(1) is None
+    for v, r in ((1, "yes"), (0, "no"), (.5, None), (None, None)): monkeypatch.setattr(feeds, "_poly", lambda path, **k: ans(dict(settlement=v))); assert feeds.poly_result(1) == r
+    monkeypatch.setattr(feeds, "_poly", lambda path, **k: ans({}, 404)); assert feeds.poly_result(1) is feeds.poly_book(1) is None

@@ -93,6 +93,7 @@ def run(minutes=None):
     from . import ev, ev_wide, favorite; ev.start()  # favorite waits at the best price on a 70 to 90¢ side, off unless favorite_bot is enabled. ev_wide is the same with offers further under, off unless ev_wide_bot is enabled
                # offers a little under the fair price and waits, off unless ev_bot is enabled in config.yaml
     from . import winners; winners.start()  # buys what Polymarket's steadiest winners hold, off unless winners_bot is enabled in config.yaml
+    from . import polymain; polymain.start()  # makes the Main bot's bets on Polymarket, off unless polymarket_bot is enabled in config.yaml
     from . import coach; coach.start()    # once a day it compares the bots' settings on new markets, off unless evidence_check is enabled in config.yaml
     real_money.start()                      # checks on real bets, if the owner connected a Kalshi account
     from . import view; view.start()        # the live page at http://localhost:8777

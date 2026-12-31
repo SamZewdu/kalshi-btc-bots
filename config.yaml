@@ -110,6 +110,11 @@ winners_bot:                # follows the 20 wallets that won most steadily on P
   enabled: true             # results are on the "Winners bot" page in Obsidian. false turns it off
   dollars_per_trade: 10
 
+polymarket_bot:             # makes the Main bot's bets on Polymarket US, at the prices there, to compare the two sites. It needs no account. Real bets can't follow it
+  enabled: true             # results are on the "Polymarket bot" page in Obsidian. false turns it off
+  dollars_per_trade: 10
+  fee_rate: 0.0695          # what Polymarket charges bots: this x price x (1 - price) a contract. Tapping in its app costs 0.11
+
 sell_early:                 # sell when Bitcoin is on course to cross the target within a minute, going by its speed over the past 3 minutes
   main_bot: true            # false = the Main bot holds to the end. Real bets that copy the Main bot sell when it sells
 
@@ -125,7 +130,7 @@ hidden_bots:                # not shown on the page, but they keep running and c
   - winners                 # Winners bot
   - middle                  # Middle price
   - favorite                # Favorite bot
-  # others you can add: chance, coinbase, late98, limit, dip, solo, filter, ev, wide, gold. The Main bot and the bot your real bets follow always show
+  # others you can add: chance, coinbase, late98, limit, dip, solo, filter, ev, wide, gold, poly. The Main bot and the bot your real bets follow always show
 
 other_devices:              # opening the live page on another PC, phone or tablet
   can_look: false           # anyone on the same Wi-Fi can look, but only this Mac can move the sliders. true opens it

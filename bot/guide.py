@@ -3,7 +3,7 @@
 Every number comes from the settings and the bots' own code, at the slider's setting, so the guide follows along when something changes. Only the sentences are written here.
 A new bot in view.BOTS needs its own entry in rules(); a test checks that."""
 import math
-from . import chance, dip, eager, ev, every, gold, limit, predict, side, solo, solofilter, stops, winners
+from . import chance, dip, eager, ev, every, gold, limit, polymain, predict, side, solo, solofilter, stops, winners
 from .ev_wide import wide
 from .favorite import favorite
 from .strategy import fee, needed
@@ -92,6 +92,11 @@ def rules(bot, cfg, level=None, bet=None):
         return dict(idea="It starts from Kalshi's price, corrects it a little for things Kalshi's price may miss, and buys when a side looks too cheap.", windows=[[14, .75]],
                     steps=[["When it looks", "Once a minute, from 14 minutes left to 1 minute left."], ["Its own chance", "It takes Kalshi's price and adjusts it for how far Bitcoin is from the target, and for small differences between Coinbase, Bitstamp and Kalshi's own Bitcoin price."], ["Compare", f"It buys the better side if its chance beats the price plus Kalshi's fee by at least {c(e)}."], ["Either side", "It may buy the side Bitcoin isn't on, if that side is too cheap."], ["After buying", "It holds to the end. It never sells early, and it makes one bet per market."]],
                     example=f"Down costs {c(p)} and the fee is about {c(fee(p))}. With the {c(e)} edge on top, it only buys if it thinks Down has a chance of at least {100*(p+fee(p)+e):.1f}%.", know="It buys cheaper sides than the Main bot, so it loses more often, but each win pays more. Judge it by profit, not by how often it wins.")
+    if bot == "poly":
+        o = polymain.settings(cfg); a, b = cfg["main_rule"], cfg["late_rule"]; p = .75; q = lambda x: polymain.charge(x, o); u = o["dollars_per_trade"]
+        return dict(idea="It copies the Main bot, but on Polymarket. That shows which site is the better place for the same bets.", windows=[[x["max_minutes_left"], x["min_minutes_left"]] for x in (a, b) if x["enabled"]],
+                    steps=[["When it buys", "Right after the Main bot does. It takes the same side of the same 15 minutes, so it has no rules of its own."], ["The price", "It pays what sellers on Polymarket ask. Without an account, those prices are renewed only every 30 seconds. It waits for the first ones made after the Main bot bought, so it never uses an old price."], ["The fee", f"Polymarket charges bots {o['fee_rate']:g} × price × (1 − price) a contract. Kalshi's number is 0.07, so the fees are nearly the same."], ["When Main sells early", "It sells too, at the first new price after that. If not, it holds to the end."], ["If it can't buy", f"Near the end, a side that is almost certain often has no sellers on Polymarket. After {polymain.LATE} seconds it lets the bet go and writes it down as missed."]],
+                    example=f"The Main bot buys Up for 76¢ on Kalshi. Twenty seconds later Polymarket shows new prices, and Up costs {c(p)} there. This bot buys Up. If Up wins it makes about {usd(u/p*(1-p-q(p)))}. If not, it loses about {usd(u+u/p*q(p))}.", know="Both sites settle on the same Bitcoin price, so the two bots win and lose together. What differs is the price they pay. Because it buys up to about half a minute later, a single bet can be cheaper or dearer by luck, so only the average over many bets counts. Real bets can't follow it.")
     if bot == "favorite":
         r, o = favorite.RULE, favorite.settings(cfg); p = .78
         return dict(idea="It backs the side that is already likely to win, but it waits for a seller instead of paying the asking price.", windows=[[r["first"], r["last"]]],
