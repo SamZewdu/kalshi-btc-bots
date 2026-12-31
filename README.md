@@ -67,7 +67,7 @@ All of this is on the **Real** tab.
 
 1. **Move money to the crypto part of your Kalshi balance.** Kalshi keeps it apart from the rest: https://kalshi.com/account/exchange-indexes. Or click **Keep the whole balance ready**, and it moves everything there now and after each deposit.
 2. **Pick the bot to follow.** Your account copies that bot's bets and no others.
-3. **Set your limits and click Save:** the size of each bet, the loss that stops betting for the day, and the loss that stops it until you restart it. All three are percentages of what you have at Kalshi. Start small. If you skip this, it bets $5 at a time and stops for the day before losing more than $25, with no limit on the total.
+3. **Set your limits and click Save:** the size of each bet, the loss that stops betting for the day, and the loss that stops it until you restart it. All three are percentages of what you have at Kalshi. Start small. If you skip this, it bets $5 at a time and stops for the day before losing more than $25, with no limit on the total. Money you add during the day raises that day's stop too. **Reset today's loss** starts the day's count again, so it can then lose that much once more.
 4. **Click Switch on.** From that moment it bets real money, without asking you each time.
 
 **To stop,** click **Switch off**. Bets already placed stay open until their market closes, unless the bot you follow sells early.

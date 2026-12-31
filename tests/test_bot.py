@@ -723,6 +723,25 @@ def test_real_percent_stop_does_not_move_during_the_day(real):
     assert rm.press(dict(do="percent", bet=10, stop=25))["stop"] == 25 and rm.state()["held"]      # saving again doesn't forget today's losses
     balance(real, 180.9); assert rm.press(dict(do="percent", bet=10, stop=25))["stop"] == 50      # a $100 deposit counts once it is saved again
     (rm.DIR/"day.json").write_text('{"day": "2020-01-01", "worth": 9999}'); assert rm.state()["stop"] == 50
+def test_real_deposits_raise_the_daily_stop(real):
+    """Only a real deposit raises it, never by more than arrived, and never twice. Winning or an unreadable list changes nothing."""
+    import time
+    rm = real.rm; LIST = "/portfolio/deposits"; now = int(time.time()); have = lambda x: real.on.update({"/portfolio/balance": (200, dict(balance_dollars=str(x), portfolio_value_dollars="0", balance_breakdown=[dict(exchange_index=2, balance=str(x))]))})
+    dep = lambda cents, status="applied", at=now+5, fee=0: dict(id="D", status=status, type="ach", amount_cents=cents, fee_cents=fee, created_ts=now-9999, finalized_ts=at); lst = lambda *x: real.on.update({LIST: (200, dict(deposits=list(x)))}); look = lambda: (rm._now.update(at=0), rm.look(), rm.state())[2]
+    have(21); lst(dep(5000, at=now-500)); s = rm.press(dict(do="percent", bet=10, stop=30, total=50)); assert (s["stake"], s["stop"]) == (2.1, 6.3) and not s["deposit_trouble"]      # an older deposit is already in the balance
+    assert s["added"] == 0; have(99); s = look(); assert "grew so much" in s["trouble"] and "stop" not in s      # grown without a deposit: no higher stop, and no bet
+    lst(dep(7800, "pending", None)); assert "grew so much" in look()["trouble"]
+    lst(dep(7800)); s = look(); assert (s["stake"], s["stop"], s["trouble"]) == (9.9, 29.7, ""); assert look()["stop"] == 29.7      # counted once
+    have(130); assert look()["stop"] == 29.7; have(60); assert look()["stop"] == 29.7      # neither winning nor losing moves it
+    real.on[LIST] = (403, dict(error=dict(code="permission_denied"))); s = look(); assert s["stop"] == 29.7 and "allowed" in s["deposit_trouble"] and s["money"]
+    have(180); lst(dep(7800), dep(5000, at=(now+9)*1000, fee=100)); assert look()["stop"] == 44.4      # milliseconds work too, and the fee comes off
+    lst(dep(7800, "returned"), dep(5000, fee=100)); assert look()["stop"] == 21      # money the bank took back
+    s = rm.press(dict(do="percent", bet=10, stop=30, total=50)); assert s["stop"] == 54      # saving starts from the balance now
+def test_real_deposits_pages_and_old_files(real):
+    import json, os, time
+    rm = real.rm; at = time.time()-600; good = real.on["/portfolio/balance"]; pages = [(200, dict(deposits=[dict(status="applied", amount_cents=1000, fee_cents=0, finalized_ts=int(at)+60)], cursor="next")), (200, dict(deposits=[dict(status="applied", amount_cents=2000, fee_cents=0, finalized_ts=int(at)+90)], cursor=""))]*9
+    rm._save("amount.json", json.dumps(dict(bet_percent=10, stop_percent=30, total_percent=50))); rm._save("day.json", json.dumps(dict(day=dt.datetime.now().astimezone().date().isoformat(), worth=70, since=None))); os.utime(rm.DIR/"day.json", (at, at))      # a day that began before deposits were counted
+    real.on["/portfolio/deposits"] = lambda b: pages.pop(0); rm.refresh(); assert rm.day_start() == 100 and rm.state()["stop"] == 30; rm.refresh(); assert rm.day_start() == 100
 def test_real_stop_can_start_over(real):
     rm = real.rm; go = lambda: rm.press(dict(do="start_over")); assert "percentages" in go()["error"]; balance(real, 40); rm.press(dict(do="percent", bet=10, stop=30, total=100)); rm.copy("solo", main_bet("A", ago=3)); assert "still open" in go()["error"]
     rm._change(real.sent[0]["client_order_id"], result="lost", confirmed="yes", pnl="-12", entered=main_bet(ago=2)["entered"]); balance(real, 28); assert rm.state()["held"]
