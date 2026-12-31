@@ -2,7 +2,7 @@
 It can change how eager each pretend bot is, and connect and switch real bets (bot/real_money.py). Only this computer and the owner's own devices can do that.
 Other devices on the same Wi-Fi can look, if other_devices is on in config.yaml."""
 import bisect, copy, datetime as dt, gzip, http.server, ipaddress, json, math, re, socket, statistics, threading, time, urllib.parse, webbrowser, zoneinfo
-from . import accounts, ai, coach, eager, ev, every as every_bot, feeds, gold, guide, ledger, predict, real_money, solo, solofilter, stops, winners
+from . import accounts, ai, coach, eager, ev, every as every_bot, feeds, gold, guide, ledger, polymarket, predict, real_money, solo, solofilter, stops, winners
 from .ev_wide import since, wide
 from .favorite import favorite
 from .chance import blocked, weights
@@ -340,11 +340,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """Moves one eagerness slider, or presses a button of the real bets. The extra header and the origin check stop other websites from doing it."""
         came, size = self.headers.get("Origin"), self.headers.get("Content-Length") or ""; mine = came is None or urllib.parse.urlparse(came).netloc == self.headers.get("Host")
         if not self.local() or not mine or self.headers.get("X-Bots") != "1": return self.send_error(403)
-        if self.path not in ("/eager", "/real") or not size.isdigit() or int(size) > 200: return self.send_error(400)
-        if self.path == "/real":
+        if self.path not in ("/eager", "/real", "/poly") or not size.isdigit() or int(size) > (200 if self.path == "/eager" else 8000): return self.send_error(400)
+        if self.path != "/eager":
             try: j = json.loads(self.rfile.read(int(size))); assert isinstance(j, dict)
             except (ValueError, AssertionError): return self.send_error(400)
-            return self.reply(json.dumps(real_money.press(j)).encode())
+            return self.reply(json.dumps((real_money if self.path == "/real" else polymarket).press(j)).encode())
         try: j = json.loads(self.rfile.read(int(size))); x = eager.save(j["bot"], j["level"])
         except (ValueError, KeyError, TypeError): return self.send_error(400)
         print(f"  eagerness: {j['bot']} is now {eager.NAMES[j['level']]}", flush=True); self.reply(json.dumps(x).encode())
@@ -356,7 +356,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if u.path == "/state":
                 after = urllib.parse.parse_qs(u.query).get("after", [""])[0]; _asked[0] = time.time()
                 with _new: _new.wait_for(lambda: str(_count[0]) != after, 2.5)
-                return self.reply(json.dumps(dict(state(), look_only=self.look_only, link=link(), **({} if self.look_only else dict(real=real_money.state())))).encode())
+                return self.reply(json.dumps(dict(state(), look_only=self.look_only, link=link(), **({} if self.look_only else dict(real=real_money.state(), poly_key=polymarket.state())))).encode())
             if u.path == "/ai": return self.reply(json.dumps(dict(ai.mind()["summary"], updates=coach.known())).encode())
             if u.path == "/market":
                 t = urllib.parse.parse_qs(u.query).get("ticker", [""])[0]
@@ -398,7 +398,7 @@ def let_others_look(port=PORT):
 def serve(port=PORT):
     s = Server(("127.0.0.1", port), Handler); threading.Thread(target=follow, daemon=True).start()
     for k in feeds.SOURCES: threading.Thread(target=track_source, args=(k,), daemon=True).start()
-    threading.Thread(target=track_poly, daemon=True).start()
+    threading.Thread(target=track_poly, daemon=True).start(); polymarket.start()
     threading.Thread(target=let_others_look, daemon=True).start(); ai.start(); return s
 
 def start():

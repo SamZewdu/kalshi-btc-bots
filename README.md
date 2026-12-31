@@ -38,12 +38,28 @@ You need your own [Kalshi](https://kalshi.com) account, with money in it. Kalshi
 
 1. On the bots' page, open the **Real** tab and click **Make a key**. It has two halves. The private half stays on your Mac, in a hidden folder called `.kalshi-bots`, and is never shown.
 2. Click **Copy it** to copy the public half.
-3. Open [your Kalshi profile page](https://kalshi.com/account/profile), find **API Keys** and choose **Create New API Key**. Paste what you copied as your own public key. If Kalshi asks what the key may do, allow reading and trading, but not transfers.
+3. Open [your Kalshi profile page](https://kalshi.com/account/profile), find **API Keys** and choose **Create New API Key**. Paste what you copied as your own public key. If Kalshi asks what the key may do, allow reading and trading. Allow transfers too only if you want the bots to keep your whole balance ready for Bitcoin bets (step 3).
 4. Kalshi shows a **Key ID**. Paste it on the Real tab and click **Connect**.
 
 Connecting only reads your balance. It doesn't place a bet.
 
+**Already have a Kalshi key?** Click **I already have a Kalshi key** on the same tab, and paste its Key ID and the private key file Kalshi gave you.
+
+**To change to another account,** click **Use a different account**. That switches real bets off, deletes the key from your Mac and puts the old account's bets and limits away, so the new one starts fresh. It waits until no real bet is open.
+
+**Your keys stay on your Mac.** Everyone who runs the bots uses their own account and their own keys, and nothing is sent to us.
+
 **Never share the private half,** and never put it in a GitHub issue or a message. If you think someone has it, delete the key on Kalshi's website, which cuts the bots off at once.
+
+### Polymarket (optional)
+
+You can also connect a [Polymarket US](https://polymarket.us) account. For now that only shows your balance on the page: these bots place no real bets on Polymarket.
+
+1. Make an account in the Polymarket US app and finish its identity check.
+2. Go to [polymarket.us/developer](https://polymarket.us/developer), sign in the same way as in the app, and choose **Create API Key**.
+3. Paste the **Key ID** and the **Secret Key** under "Your Polymarket account" on the Real tab, and click **Connect**. Polymarket shows the Secret Key only once.
+
+That key could place bets if someone else had it, so keep it as private as the Kalshi one. You can delete it at polymarket.us/developer.
 
 ## 3. Start betting
 

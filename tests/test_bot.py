@@ -539,7 +539,7 @@ class Fake:
         import base64, json as js, requests
         from cryptography.hazmat.primitives import serialization
         from bot import real_money as rm
-        path = url.removeprefix(rm.SITE); serialization.load_pem_public_key(rm.public().encode()).verify(base64.b64decode(headers["KALSHI-ACCESS-SIGNATURE"]), (headers["KALSHI-ACCESS-TIMESTAMP"]+method+path).encode())
+        path = url.removeprefix(rm.SITE); k = serialization.load_pem_public_key(rm.public().encode()); rsa = () if len(rm.public()) < 200 else (rm.padding.PSS(rm.padding.MGF1(rm.hashes.SHA256()), rm.padding.PSS.DIGEST_LENGTH), rm.hashes.SHA256()); k.verify(base64.b64decode(headers["KALSHI-ACCESS-SIGNATURE"]), (headers["KALSHI-ACCESS-TIMESTAMP"]+method+path).encode(), *rsa)
         s.asked.append(path); a = s.on[path.removeprefix(rm.API)]; a = a(body) if callable(a) else a
         if isinstance(a, Exception): raise a
         r = requests.Response(); r.status_code, r._content = a[0], js.dumps(a[1]).encode(); return r
@@ -625,6 +625,62 @@ def test_real_moving_money_goes_wrong(real, monkeypatch):
     rm._now["move_wait"] = 0; real.on[MOVE] = requests.ReadTimeout(); again(); assert len(real.sent) == 2 and "no clear answer" in rm.state()["move_trouble"]; rm._now["move_wait"] = 0; parts(real, 20, p0=0); again(); again(); assert len(real.sent) == 2 and not rm.state()["move_trouble"]      # it had gone through after all
     parts(real, 20, p0=5); monkeypatch.setattr(rm, "stopped", lambda: True); again(); again(); assert len(real.sent) == 2; monkeypatch.setattr(rm, "stopped", lambda: False)
     monkeypatch.setattr(rm.feeds, "_get", lambda url, **p: dict(series={})); again(); again(); assert len(real.sent) == 2      # doesn't know which part is for crypto, so nothing moves
+def pem(k):
+    from cryptography.hazmat.primitives import serialization as z
+    return k.private_bytes(z.Encoding.PEM, z.PrivateFormat.TraditionalOpenSSL, z.NoEncryption()).decode()
+def test_real_accepts_a_key_the_owner_already_has(real, tmp_path):
+    """Kalshi's own keys are RSA. A wrong one changes nothing, and the pasted text never comes back to the page."""
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    rm = real.rm; mine = pem(rsa.generate_private_key(65537, 2048)); id = "99999999-0000-4000-8000-000000000000"; go = lambda **k: rm.press(dict(do="connect", key_id=id, private=mine)|k)
+    assert "Disconnect" in go()["error"] and rm.is_on(); assert rm.press(dict(do="disconnect"))["connected"] is False; made = rm.press(dict(do="key"))["public"]
+    assert "private key" in go(private="-----BEGIN nonsense")["error"] and rm.public() == made
+    good = real.on["/portfolio/balance"]; real.on["/portfolio/balance"] = (401, dict(error=dict(code="authentication_error"))); s = go(); assert "Key ID" in s["error"] and rm.public() == made and not s["connected"]
+    real.on["/portfolio/balance"] = good; s = go(); assert s["connected"] and not s["on"] and s["public"] != made and "PRIVATE" not in str(s) and rm._load("account.json")["key_id"] == id      # the stand-in checks the signature too
+def test_real_other_copy_is_left_alone(real, tmp_path):
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    rm = real.rm; a = rm._load("account.json"); rm._save("account.json", __import__("json").dumps(dict(a, folder=str(tmp_path)))); was = rm.public(); s = rm.press(dict(do="connect", key_id=a["key_id"], private=pem(rsa.generate_private_key(65537, 2048)))); assert "Another copy" in s["error"] and rm.public() == was
+def test_real_change_of_account(real, monkeypatch):
+    rm = real.rm; rm.copy("solo", main_bet()); assert "still open" in rm.press(dict(do="disconnect"))["error"] and rm.connected() and rm.is_on()
+    rm._change(real.sent[0]["client_order_id"], result="lost", pnl="-10", confirmed="yes"); s = rm.press(dict(do="disconnect")); assert "error" not in s and not s["connected"] and not s["on"] and s["money"] is None and not s["bets"] and not rm.public() and not s["public"]
+    old, = rm.DIR.glob("before-*"); assert len(ledger.read(old/"bets.csv")) == 1 and not list(old.glob("*.key"))
+    rm.make_key(); rm.connect("99999999-0000-4000-8000-000000000000"); s = rm.state(); assert s["connected"] and not s["on"] and s["profit"] == 0 and s["below"] == 0
+# ---- a Polymarket key, for reading only
+@pytest.fixture
+def poly(monkeypatch):
+    import base64, requests, json as js
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+    from cryptography.hazmat.primitives import serialization as z
+    from bot import polymarket as pm
+    key = ed25519.Ed25519PrivateKey.generate(); raw = key.private_bytes(z.Encoding.Raw, z.PrivateFormat.Raw, z.NoEncryption()); pub = key.public_key(); open_ = pub.public_bytes(z.Encoding.Raw, z.PublicFormat.Raw)
+    class Site:
+        answer = (200, dict(balances=[dict(currency="USD", currentBalance=12.5, buyingPower=10)])); calls = []
+        def get(s, url, headers=None, **k):
+            path = url.removeprefix("https://api.polymarket.us"); s.calls.append(path)
+            if isinstance(s.answer, Exception): raise s.answer
+            r = requests.Response(); r.status_code, body = s.answer
+            try: pub.verify(base64.b64decode(headers["X-PM-Signature"]), (headers["X-PM-Timestamp"]+"GET"+path).encode()); assert headers["X-PM-Access-Key"] == "abcd-1234-key"
+            except Exception: r.status_code, body = 401, {}
+            r._content = js.dumps(body).encode(); return r
+    site = Site(); site.calls = []; monkeypatch.setattr(pm, "_s", site); site.pm, site.secret = pm, base64.b64encode(raw+open_).decode(); return site
+def test_polymarket_key(poly):
+    import base64, os, requests
+    from bot import real_money as rm
+    pm = poly.pm; go = lambda **k: pm.press(dict(do="connect", key_id=" abcd-1234-key ", secret=poly.secret)|k); assert not pm.connected() and pm.look() is None and not poly.calls
+    assert "Secret Key" in go(secret="abc")["error"] and "Key ID" in go(key_id="")["error"] and not poly.calls; assert "doesn't accept" in go(secret=base64.b64encode(b"x"*32).decode())["error"] and not pm.connected()
+    s = go(secret=poly.secret[:40]+"\n"+poly.secret[40:]); assert s["connected"] and s["money"] == (10, 12.5) and "error" not in s and poly.secret not in str(s) and oct(os.stat(rm.DIR/pm.FILE).st_mode)[-3:] == "600"
+    n = len(poly.calls); pm.look(); assert len(poly.calls) == n; poly.answer = requests.ConnectionError(); s = pm.press(dict(do="check")); assert s["connected"] and s["money"] is None and "isn't answering" in s["trouble"]
+    poly.answer = (200, dict(balances=[])); assert pm.press(dict(do="check"))["money"] == (0, 0); assert not pm.press(dict(do="forget"))["connected"] and not (rm.DIR/pm.FILE).exists()
+    with pytest.raises(ValueError): pm.headers("GET", "/x")
+def test_polymarket_key_only_reads(poly):
+    """There is no way from this key to a bet, and real Kalshi betting doesn't notice it."""
+    import inspect; code = inspect.getsource(poly.pm); assert code.count("_s.") == 1 and "_s.get(" in code and not any(x in code for x in (".post(", ".put(", ".delete(", "/orders"))
+    from bot import real_money as rm; before = rm.is_on(), rm.connected(); poly.pm.press(dict(do="connect", key_id="abcd-1234-key", secret=poly.secret)); assert (rm.is_on(), rm.connected()) == before == (False, False) and set(poly.calls) == {"/v1/account/balances"}
+def test_long_keys_get_through_the_page(monkeypatch):
+    import http.client, json, threading
+    from bot import polymarket, view
+    got = []; monkeypatch.setattr(view.real_money, "press", lambda j: got.append(j) or {}); monkeypatch.setattr(polymarket, "press", lambda j: got.append(j) or {}); s = view.Server(("127.0.0.1", 0), view.Handler); threading.Thread(target=s.serve_forever, daemon=True).start()
+    def ask(path, n, **h): c = http.client.HTTPConnection("localhost", s.server_port, timeout=5); c.request("POST", path, body=json.dumps(dict(private="x"*n)), headers={"X-Bots": "1", **h}); return c.getresponse().status
+    assert ask("/real", 3300) == ask("/poly", 100) == 200 and len(got) == 2; assert ask("/poly", 9000) == 400 and ask("/eager", 300) == 400 and ask("/poly", 9, Origin="http://evil.example") == 403 and len(got) == 2; s.shutdown()
 def test_real_follows_a_bot_and_never_disturbs_it(real, monkeypatch):
     import threading
     rm = real.rm; got = threading.Event(); monkeypatch.setattr(rm, "copy", lambda b, t: (got.set(), 1/0)); rm.follow("solo", main_bet()); assert got.wait(3); got.clear(); rm.switch(False); rm.follow("solo", main_bet()); assert not got.wait(.3)

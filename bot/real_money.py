@@ -2,7 +2,7 @@
 
 Nothing happens until the owner connects the account and switches it on, both on the bots' page. STOP and the switch stop new bets at once.
 Everything about the account lives in ~/.kalshi-bots, outside the project, so no copy of the project or of its data ever holds the key:
-    kalshi.key    the private key, made on this Mac and never shown. Kalshi only gets the public half
+    kalshi.key    the private key, made on this Mac or pasted by the owner, and never shown. Kalshi only gets the public half
     account.json  the key's id at Kalshi, and the one project folder that may bet. A test copy of the project can't
     switch.json   on or off. Missing means off
     amount.json   the size of a bet, the daily loss stop and the total loss limit, as percentages of the Kalshi portfolio, once the owner set them on the page. Missing means the dollars in config.yaml
@@ -18,8 +18,9 @@ import base64, contextlib, csv, datetime as dt, fcntl, json, os, sys, threading,
 from decimal import Decimal, ROUND_DOWN, ROUND_FLOOR
 from pathlib import Path
 import requests
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ed25519, padding
+from cryptography.hazmat.primitives.asymmetric import ed25519, padding, rsa
 from . import eager, feeds, ledger
 from .strategy import FEE_RATE, ROOT, fee, load_config, stopped
 DIR = Path.home()/".kalshi-bots"
@@ -439,14 +440,38 @@ def public():
     try: return serialization.load_pem_private_key((DIR/"kalshi.key").read_bytes(), None).public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
     except (OSError, ValueError): return ""
 
-def connect(key_id):
-    """Saves the Key ID only if Kalshi accepts it. Reads the balance, places nothing, and leaves the switch off."""
+def _private(text):
+    """A private key the owner already has, as Kalshi hands it out. -> the same key, written the usual way."""
+    try: k = serialization.load_pem_private_key(str(text).strip().encode(), None)
+    except (ValueError, TypeError, UnsupportedAlgorithm): k = None
+    if not isinstance(k, (ed25519.Ed25519PrivateKey, rsa.RSAPrivateKey)): raise ValueError("That doesn't look like a private key. Paste the whole file Kalshi gave you, with its BEGIN and END lines")
+    return k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+
+def connect(key_id, private=None):
+    """Saves the Key ID, and a private key if one was pasted, only if Kalshi accepts them. Reads the balance, places nothing, and leaves the switch off."""
     try: key_id = str(uuid.UUID(str(key_id).strip()))
     except ValueError: raise ValueError("That doesn't look like a Key ID. It's a long code with dashes, like 1a2b3c4d-…")
-    if not public(): raise ValueError("Make the key first")
-    old = _load("account.json"); _save("switch.json", json.dumps(dict(on=False))); _save("account.json", json.dumps(dict(key_id=key_id, folder=str(ROOT.resolve()))))
+    text = _private(private) if str(private or "").strip() else None; old = _load("account.json"); file = DIR/"kalshi.key"; was = file.read_text() if file.exists() else None
+    if text and connected(): raise ValueError("Disconnect the account that's connected now first")
+    if text and old.get("key_id") and old.get("folder") != str(ROOT.resolve()) and Path(old.get("folder") or "/nowhere").exists(): raise ValueError(f"Another copy of the bots on this Mac is connected, in {old['folder']}. Disconnect it on its own page first")
+    if not text and not public(): raise ValueError("Make the key first")
+    if text: _save("kalshi.key", text)
+    _save("switch.json", json.dumps(dict(on=False))); _save("account.json", json.dumps(dict(key_id=key_id, folder=str(ROOT.resolve()))))
     try: refresh()
-    except Exception as e: _save("account.json", json.dumps(old)); raise ValueError(f"Couldn't connect: {e if isinstance(e, Refused) else 'Kalshi is not answering'}")
+    except Exception as e:
+        _save("account.json", json.dumps(old))
+        if text: _save("kalshi.key", was) if was else file.unlink()
+        raise ValueError(f"Couldn't connect: {e if isinstance(e, Refused) else 'Kalshi is not answering'}")
+
+def disconnect():
+    """Forgets this account so another one can be connected. The key is deleted here. The list of bets, the limits and the settings belong to the old account, so they move to a folder of their own."""
+    if not connected(): raise ValueError("No account is connected")
+    with _alone():
+        if any(r["status"] == "sending" or r["status"] == "filled" and not r["result"] for r in bets()): raise ValueError("A real bet is still open. Try again when its market has closed")
+        _save("switch.json", json.dumps(dict(on=False))); (DIR/"kalshi.key").unlink(); old = DIR/f"before-{dt.datetime.now():%Y-%m-%d-%H%M%S}"; old.mkdir(mode=0o700)
+        for n in ("account.json", "switch.json", "amount.json", "day.json", "total.json", "follow.json", "move.json", "bets.csv"):
+            if (DIR/n).exists(): (DIR/n).rename(old/n)
+        _now.update(_fresh())
 
 def switch(on):
     if on is not True: return _save("switch.json", json.dumps(dict(on=False)))
@@ -480,7 +505,8 @@ def press(j):
     try:
         do = j.get("do")
         if do == "key": make_key()
-        elif do == "connect": connect(j.get("key_id"))
+        elif do == "connect": connect(j.get("key_id"), j.get("private"))
+        elif do == "disconnect": disconnect(); print("  REAL BETS: the Kalshi account is disconnected", flush=True)
         elif do == "check": check()
         elif do == "percent": set_percents(j.get("bet"), j.get("stop"), j.get("total")); print(f"  REAL BETS are now {j['bet']:g}% of the portfolio each, with a daily loss stop at {j['stop']:g}% and a total loss limit at {total_percent():g}%", flush=True)
         elif do == "total_again": total_again(); print("  REAL BETS: the total loss limit starts again", flush=True)
