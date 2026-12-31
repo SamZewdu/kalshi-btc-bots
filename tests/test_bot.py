@@ -162,12 +162,14 @@ def test_chance_choose():
     assert go(.9, -50, .8)[0] is None                                                                       # never the side BTC isn't on
     assert go(.35, 50, .3)[5] == "too cheap" and go(.15, -50, .2)[0] == "down"
 def test_chance_limits(tmp_path, monkeypatch):
-    from bot import chance, strategy
+    from bot import chance, real_money, strategy
+    follows = ["chance"]; monkeypatch.setattr(real_money, "following", lambda: follows[0])
     monkeypatch.setattr(strategy, "ROOT", tmp_path); d = dt.date.today(); assert chance.blocked(O(), [], d) is None
     capped = O(max_loss_per_day=50); assert chance.blocked(capped, [T(result="lost", pnl="-41")], d) == "daily loss limit" and chance.blocked(capped, [T(contracts="60")], d) == "daily loss limit"
-    assert chance.blocked(O(), [T(result="lost", pnl="-140")], d) is None and chance.blocked(O(), [T(result="lost", pnl="-150")], d) == "dropped too far from its best point"      # no daily stop unless config.yaml sets one
+    assert chance.blocked(O(), [T(result="lost", pnl="-140")], d) is None and chance.blocked(O(), [T(result="lost", pnl="-150")], d, "chance") == "dropped too far from its best point"      # no daily stop unless config.yaml sets one
     old = lambda pnl: T(entered="2026-12-01T12:00:00-07:00", result="won", pnl=str(pnl))
-    assert chance.blocked(O(), [old(100), old(-149)], d) is None and chance.blocked(O(), [old(100), old(-150)], d) == "dropped too far from its best point"
+    assert chance.blocked(O(), [old(100), old(-149)], d) is None and chance.blocked(O(), [old(100), old(-150)], d, "chance") == "dropped too far from its best point"
+    assert chance.blocked(O(), [old(-900)], d) is None and chance.blocked(O(), [old(-900)], d, "predict") is None; follows[0] = "main"; assert chance.blocked(O(), [old(-900)], d, "chance") is None      # only the bot real bets follow stops
     (tmp_path/"STOP").touch(); assert chance.blocked(O(), [], d) == "stopped by the STOP file"
 def test_chance_model():
     from bot import chance; import json
@@ -191,9 +193,9 @@ def test_view_bets(tmp_path, monkeypatch):
     base = dict(ticker="KXBTC15M-26DEC271600-00", signal_at="2026-12-27T13:50:00-07:00", rule="main", side="up", gap="80", minutes_left="10", limit_price="0.79", limit_contracts="12.6", now_pnl="2.36")
     rest = [dict(base, filled="0", seconds_to_fill="60", result="won", limit_pnl="0"), dict(base, filled="12.6", seconds_to_fill="5", result="won", limit_pnl="2.65"), dict(base, filled="0", seconds_to_fill="", result="", limit_pnl="", now_pnl="")]
     tests = [dict(main[0], test="today"), dict(main[0], test="coinbase", result="", pnl="")]
-    b, versus = view.bets(); by = lambda k: [x["result"] for x in b if x["bot"] == k]
-    assert by("main") == ["won"] and by("limit") == ["not filled", "won", "waiting"] and by("coinbase") == ["open"] and sum(x["pnl"] for x in b if x["bot"] == "limit") == 2.65
-    assert versus["limit"] == "Buying at once on the same signals: +$4.72" and versus["coinbase"] == "Same rules on Robinhood's price: +$2.36"
+    b, versus, known = view.bets(); by = lambda k: [x["result"] for x in b if x["bot"] == k]
+    assert by("main") == ["won"] and by("limit") == ["not filled", "won", "waiting"] and by("coinbase") == ["open"] and sum(x["pnl"] for x in b if x["bot"] == "limit") == pytest.approx(.265, abs=.002) and known["limit"]["now"] == pytest.approx(10.265, abs=.002) and known["main"]["added"] == 0
+    assert versus["limit"] == "Buying at once on the same signals: +$0.47" and versus["coinbase"] == "Same rules on Robinhood's price: +$0.29"
 def test_view_only_answers_this_computer():
     from bot import view; import http.client, threading
     s = view.Server(("127.0.0.1", 0), view.Handler); threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -288,10 +290,25 @@ def test_page_agrees_with_every_bot(monkeypatch, tmp_path):
         left, gap, up, move = random.uniform(.2, 15), random.choice([random.uniform(-150, 150), random.uniform(-600, 600)]), round(random.uniform(.03, .97), 3), random.uniform(5, 60); rh, cb, md = 50000+gap, 50000+gap-random.uniform(0, 12), 50000+gap-random.uniform(0, 12)
         b = dict(up=[(up, 5000)], down=[(round(1.01-up, 4), 5000)]); now = 1e9; m = dict(ticker="X", target=50000, close=now+left*60, move=move); s = view.signals(cfg, m, (rh, 1), (cb, 1), b, now, (md, 1)); u, d = paper.fill(b["up"], 10), paper.fill(b["down"], 10)
         o = eager.edge(chance.settings(cfg)); z = strategy.moves(cb-50000, move, left)*(1 if cb > 50000 else -1); mid = (up+1-b["down"][0][0])/2
-        bots = dict(main=decide(eager.rules(cfg, "main"), rh, 50000, left, u[1], d[1], move)[0], limit=decide(eager.rules(limit.test_config(cfg), "limit"), rh, 50000, left, u[1], d[1], move)[0], chance=chance.choose(chance.chance(z, left, mid, view.WEIGHTS), cb-50000, u, d, o)[0] if .75 <= left <= 14 else None)
+        bots = dict(main=decide(eager.rules(cfg, "main"), rh, 50000, left, u[1], d[1], move)[0], limit=decide(eager.rules(limit.test_config(cfg), "limit"), rh, 50000, left, u[1], d[1], move)[0], chance=chance.choose(chance.chance(z, left, mid, chance.weights()), cb-50000, u, d, o)[0] if .75 <= left <= 14 else None)
         for t in ("coinbase", "late98", "middle"): r = side.pick(t, dict(robinhood=rh, coinbase=cb, middle=md), 50000, left, u, d, move); bots[t] = r and r["side"]
         for k, buys in bots.items(): assert (s[k]["state"] == "buy") == bool(buys) and (not buys or s[k]["side"] == buys), (k, left, gap, up, move); seen[k] = seen.get(k, 0)+bool(buys)
     assert min(seen.values()) >= 15, seen
+def test_hidden_bots_keep_running_and_real_bets_stay_in_sight(monkeypatch):
+    from bot import real_money, view
+    assert view.hidden({}) == view.hidden(dict(hidden_bots=None)) == set()
+    monkeypatch.setattr(real_money, "following", lambda: "dip"); cfg = dict(load_config(), hidden_bots=["main", "dip", "every"]); assert view.hidden(cfg) == {"every"}
+    was = [b["on"] for b in view.state()["bots"]]; monkeypatch.setattr(view, "load_config", lambda: cfg); now = view.state()["bots"]
+    assert len(now) == len(view.BOTS) and [b["key"] for b in now if b["hidden"]] == ["every"] and [b["on"] for b in now] == was
+def test_accounts_grow_and_get_topped_up():
+    """Each bet is 10% of what the account held when it was made, and a top-up never counts as profit."""
+    from bot import accounts
+    o = accounts.settings({}); assert o == dict(start=10, share=.1); bet = lambda at, end, pnl, **k: dict(dict(at=at, end=end, pnl=pnl, paid=10), **k)
+    scale, a = accounts.replay([bet(0, 5, 100), bet(6, 9, 10), bet(10, None, 0)], o); assert scale == pytest.approx([.1, .2, .22]) and a == dict(now=22, added=0, profit=12, bet=2.2)      # wins make the next bets bigger
+    scale, a = accounts.replay([bet(0, 5, -10), bet(6, 9, -10), bet(10, 12, 5)], o); assert scale == pytest.approx([.1]*3) and a["now"] == 10.5 and a["added"] == 2 and a["profit"] == -1.5      # back to $10 after each loss
+    assert accounts.replay([bet(0, 5, 100), bet(3, 9, 10)], o)[0] == pytest.approx([.1, .1])      # the first wasn't over yet
+    pair = [bet(0, 5, -5, paid=5, part=.5), bet(1, 5, 5, paid=5, part=.5)]; assert accounts.replay(pair, o) == ([.1, .1], dict(now=10, added=0, profit=0, bet=1))      # two halves that end together
+    assert accounts.replay([bet(6, 9, 10), bet(0, 5, 100)], o)[0] == pytest.approx([.2, .1]) and accounts.settings(dict(bot_accounts=dict(start_dollars=50, bet_percent=5))) == dict(start=50, share=.05)
 def test_only_this_page_can_move_a_slider():
     from bot import view; import http.client, json, threading
     s = view.Server(("127.0.0.1", 0), view.Handler); threading.Thread(target=s.serve_forever, daemon=True).start(); here = f"localhost:{s.server_port}"
@@ -403,7 +420,7 @@ def test_dip_books(monkeypatch, tmp_path):
     dip, c, mk, look = dip_world(monkeypatch, tmp_path); r = look()[1]; r.update(look(r, up=.7, gap=60, left=6)[1]); skipped = dict(look(up=.78, gap=70, left=10)[1], ticker="KXBTC15M-26DEC272315-15"); monkeypatch.setattr(feeds, "result", lambda t: ("yes", 1)); dip.settle([r, skipped]); rows = ledger.read(dip.CSV)
     assert [x["result"] for x in rows] == ["won", "won"] and float(rows[0]["pnl"]) == pytest.approx(14.29*(.3-fee(.7)), abs=.01) and float(rows[1]["pnl"]) == 0 and float(rows[1]["now_pnl"]) == pytest.approx(12.82*(.22-fee(.78)), abs=.01)
     t = dip.PAGE.read_text(); assert "| Waited for the dip | 1 | 100% | 1.43x |" in t and "| Bought every pick at once instead | 2 |" in t and "never got cheap enough: 1, and 100% of them won" in t
-    monkeypatch.setattr(ledger, "read", lambda p=None: rows if p and p.name == "dip_trades.csv" else []); b, versus = view.bets(); assert len(b) == 1 and b[0]["first"] == .78 and b[0]["price"] == .7 and versus["dip"].startswith("Buying all its picks at once: +$")      # a pick it never bought isn't a bet
+    monkeypatch.setattr(ledger, "read", lambda p=None: rows if p and p.name == "dip_trades.csv" else []); b, versus, _ = view.bets(); assert len(b) == 1 and b[0]["first"] == .78 and b[0]["price"] == .7 and versus["dip"].startswith("Buying all its picks at once: +$")      # a pick it never bought isn't a bet
 def test_dip_page_agrees_with_the_bot(monkeypatch, tmp_path):
     """The page's three checks are all ticked exactly when the bot would buy."""
     from bot import view; import random; random.seed(3); dip, c, mk, look = dip_world(monkeypatch, tmp_path); r = look()[1]; bought = 0
@@ -591,6 +608,23 @@ def test_real_only_in_the_right_place(real, monkeypatch, tmp_path):
 def test_real_switch_needs_money_and_a_good_key(real):
     rm = real.rm; assert rm.press(dict(do="off"))["on"] is False; real.on["/portfolio/balance"] = (200, dict(balance_dollars="80", portfolio_value_dollars="0", balance_breakdown=[dict(exchange_index=0, balance="80")])); assert "crypto part" in rm.press(dict(do="on"))["error"] and not rm.is_on()
     real.on["/portfolio/balance"] = (401, dict(error=dict(code="authentication_error", details="NOT_FOUND"))); assert "Key ID" in rm.press(dict(do="connect", key_id="99999999-0000-4000-8000-000000000000"))["error"] and rm._load("account.json")["key_id"].startswith("1a2b")
+MOVE = "/portfolio/intra_exchange_instance_transfer"
+def parts(real, crypto, **other): real.on["/portfolio/balance"] = (200, dict(balance_dollars=str(crypto+sum(other.values())), portfolio_value_dollars="0", balance_breakdown=[dict(exchange_index=2, balance=str(crypto))]+[dict(exchange_index=int(k[1:]), balance=str(v)) for k, v in other.items()]))
+def test_real_keeps_the_whole_balance_ready(real):
+    rm = real.rm; real.on[MOVE] = (200, dict(transfer_id="T")); parts(real, 11.36, p0=9.8, p1=0); again = lambda: (rm._now.update(at=0), rm.look())
+    again(); again(); assert not real.sent and rm.state()["moves"] is False and rm.state()["others"] == 9.8      # off until the owner switches it on
+    s = rm.press(dict(do="move_on")); b, = real.sent; assert s["moves"] and "error" not in s and s["moved"][0] == 9.8 and rm.uuid.UUID(b.pop("client_transfer_id"))
+    assert b == dict(source="event_contract", destination="event_contract", source_exchange_shard=0, destination_exchange_shard=2, amount=98000)      # $9.80 in hundredths of a cent
+    parts(real, 21.16, p0=0); rm.look(); assert rm.state()["money"][1] == 21.16 and rm.state()["others"] == 0 and len(real.sent) == 1      # looks again right away
+    parts(real, 21.16, p0=10.009, p3=2); again(); assert len(real.sent) == 1; again(); assert [(x["source_exchange_shard"], x["amount"]) for x in real.sent[1:]] == [(0, 100000), (3, 20000)]      # a deposit moves once it was there for two checks
+    parts(real, 33.16, p0=5); again(); parts(real, 33.16, p0=3); again(); assert real.sent[-1]["amount"] == 30000; rm.press(dict(do="move_off")); again(); again(); assert len(real.sent) == 4 and not rm.moves()
+def test_real_moving_money_goes_wrong(real, monkeypatch):
+    import requests
+    rm = real.rm; again = lambda: (rm._now.update(at=0), rm.look()); parts(real, 11, p0=9); real.on[MOVE] = (403, dict(error=dict(code="insufficient_scope"))); s = rm.press(dict(do="move_on")); assert "isn't allowed" in s["move_trouble"] and s["moved"] is None and len(real.sent) == 1
+    again(); again(); assert len(real.sent) == 1      # waits ten minutes
+    rm._now["move_wait"] = 0; real.on[MOVE] = requests.ReadTimeout(); again(); assert len(real.sent) == 2 and "no clear answer" in rm.state()["move_trouble"]; rm._now["move_wait"] = 0; parts(real, 20, p0=0); again(); again(); assert len(real.sent) == 2 and not rm.state()["move_trouble"]      # it had gone through after all
+    parts(real, 20, p0=5); monkeypatch.setattr(rm, "stopped", lambda: True); again(); again(); assert len(real.sent) == 2; monkeypatch.setattr(rm, "stopped", lambda: False)
+    monkeypatch.setattr(rm.feeds, "_get", lambda url, **p: dict(series={})); again(); again(); assert len(real.sent) == 2      # doesn't know which part is for crypto, so nothing moves
 def test_real_follows_a_bot_and_never_disturbs_it(real, monkeypatch):
     import threading
     rm = real.rm; got = threading.Event(); monkeypatch.setattr(rm, "copy", lambda b, t: (got.set(), 1/0)); rm.follow("solo", main_bet()); assert got.wait(3); got.clear(); rm.switch(False); rm.follow("solo", main_bet()); assert not got.wait(.3)
@@ -781,7 +815,7 @@ def test_real_bets_sell_only_when_main_does():
     import inspect; from bot import real_money, stops
     code = {f.name: f.read_text() for f in (real_money.ROOT/"bot").glob("*.py")}; run = inspect.getsource(paper.run)
     assert [n for n, c in code.items() if "real_money.sell" in c.replace("real_money.sells", "")] == ["paper.py"] and run.count("real_money.sell(") == 1 and run.index("ledger.sell(") < run.index("real_money.sell(") and run.count("real_money.follow(") == 1
-    assert code["real_money.py"].count("_s.post(") == 1 and code["real_money.py"].count("_send(") == 3 and "import real_money" not in code["stops.py"] and "real_money.s" not in code["stops.py"]
+    assert code["real_money.py"].count("_s.post(") == 2 and code["real_money.py"].count("_transfer(") == 2 and code["real_money.py"].count("_send(") == 3 and "import real_money" not in code["stops.py"] and "real_money.s" not in code["stops.py"]
 def test_guide_says_when_main_sells():
     from bot import guide; c = load_config(); said = lambda on: guide.rules("main", {**c, "sell_early": dict(main_bot=on)})["steps"][-1][1]
     assert "it sells" in said(True) and "never sells early" in said(False)
@@ -825,3 +859,42 @@ def test_every_market_bets_in_each_market(tmp_path, monkeypatch):
 def test_every_market_page_answer(monkeypatch):
     from bot import every; o = every.settings({}); s = every.see(dict(ticker="T", target=50000, close_ts=1e9), 50100, 30, dict(up=[(.80, 500)], down=[(.21, 500)]), None, 13.5, o); monkeypatch.setattr(every, "_now", dict(ticker="T", at=1e9-810, left=13.5, s=s)); x = every.known("T", 1e9-809, o)
     assert [y[0] for y in x["steps"]] == [True]*3 and "Down costs 21¢" in x["steps"][1][2] and "50¢ or less, which pays 2x or more" in x["steps"][1][3] and every.known("X", 1e9, o) is None and every.known("T", 1e9, o) is None
+
+def coach_world(monkeypatch, tmp_path, days, better, now="Normal"):
+    """The evidence check with made-up results: on each day the `better` setting makes about $3 more than any other."""
+    from bot import coach, eager; import numpy as np, pandas as pd
+    for k, v in dict(LOG="changes.csv", STATE="coach.json", PAGE="page.md").items(): monkeypatch.setattr(coach, k, tmp_path/v)
+    monkeypatch.setattr(coach.chance, "LEARNED", tmp_path/"learned.json"); monkeypatch.setattr(coach.chance, "LOOKS", tmp_path/"looks.csv"); monkeypatch.setattr(eager, "FILE", tmp_path/"eager.json"); eager.save("all", eager.NAMES.index(now)); r = np.random.default_rng(1); D = [f"d{i}" for i in range(days)]
+    def table(bot, d, cfg, days=None): return dict(days=D, bets={k: 9*len(D) for k in coach.options(bot, None)}, usd={k: np.repeat(r.normal(3 if k == better else 0, 3, (len(D), 1)), 2, 1) for k in coach.options(bot, None)})
+    monkeypatch.setattr(coach, "table", table); monkeypatch.setattr(coach, "past", lambda cfg: {}); monkeypatch.setattr(coach, "fresh", lambda: pd.DataFrame(dict(a=[1]))); return coach, eager
+def test_coach_changes_only_with_proof(monkeypatch, tmp_path):
+    """It decides once a month, needs enough days, moves only its own three sliders, and leaves the Main bot to Sam."""
+    coach, eager = coach_world(monkeypatch, tmp_path, 40, "Careful"); day = dt.date
+    v = {r["bot"]: r["verdict"] for r in coach.review(day(2026, 12, 30))}; assert "start of next month" in v["dip"] and v["main"] == "Suggested to you" and not coach.LOG.exists() and set(eager.levels().values()) == {2}
+    coach.review(day(2027, 1, 1)); log = ledger.read(coach.LOG); L = eager.levels(); assert [L[k] for k in ("chance", "dip", "late98")] == [1, 1, 1] and [L[k] for k in ("main", "coinbase", "middle", "limit")] == [2]*4
+    assert [(r["bot"], r["kind"]) for r in log] == [("chance", "changed"), ("main", "idea"), ("chance", "changed"), ("dip", "changed"), ("late98", "changed")] and "Bot updates" in coach.PAGE.read_text() and "nan" not in coach.PAGE.read_text()
+    coach.review(day(2027, 1, 2)); assert len(ledger.read(coach.LOG)) == 5 and coach.known()["next"] == "2027-02-01" and len(coach.known()["rows"]) == 4
+def test_coach_waits_and_keeps_off(monkeypatch, tmp_path):
+    """Too few days, a slider the owner moved, or a bot that real bets follow: no change."""
+    coach, eager = coach_world(monkeypatch, tmp_path, 29, "Careful"); coach.review(dt.date(2026, 12, 30)); v = coach.review(dt.date(2027, 1, 1)); assert set(eager.levels().values()) == {2} and all("Too early: 29 of 30 days" in r["verdict"] for r in v) and [r["kind"] for r in ledger.read(coach.LOG)] == ["changed", "same"]
+    (tmp_path/"b").mkdir(); coach, eager = coach_world(monkeypatch, tmp_path/"b", 40, "Careful"); coach.review(dt.date(2026, 12, 20)); eager.save("dip", 3); coach.review(dt.date(2026, 12, 30)); monkeypatch.setattr(coach, "real", lambda b: b == "chance"); coach.review(dt.date(2027, 1, 1)); L = eager.levels()
+    assert L["dip"] == 3 and L["chance"] == 2 and L["late98"] == 1 and not coach.chance.LEARNED.exists(); coach.review(dt.date(2027, 2, 1)); assert eager.levels()["dip"] == 1 and eager.levels()["chance"] == 2
+def test_coach_relearn(monkeypatch, tmp_path):
+    """The monthly refresh stays close to the model it replaces, uses new looks, and a broken file falls back to the first model."""
+    from bot import coach, chance; import csv, json
+    monkeypatch.setattr(chance, "LOOKS", tmp_path/"looks.csv"); monkeypatch.setattr(chance, "LEARNED", tmp_path/"learned.json"); first = chance.weights(); a = coach.relearn(dt.date(2027, 1, 1)); assert a["markets"] > 16000 and a["new"] == 0 and a["until"] == "2026-12-31" and all(abs(chance.chance(z, 9, m, a["weights"])-chance.chance(z, 9, m, first)) < .02 for z in (-2, 0, 2) for m in (.2, .5, .8))
+    with open(chance.LOOKS, "w", newline="") as f: w = csv.DictWriter(f, chance.LOOK); w.writeheader(); w.writerows(dict(ticker=f"T{i}", at=f"2026-12-{29+i//96}T{i%96//4:02}:{i%4*15:02}:01-07:00", minutes_left=9.98, gap=9, normal_moves=1, kalshi=.7, chance=.7, result="no") for i in range(192))
+    b = coach.relearn(dt.date(2027, 1, 1)); assert b["new"] == 192 and chance.chance(1, 10, .7, b["weights"]) < chance.chance(1, 10, .7, a["weights"]) and coach.relearn(dt.date(2027, 9, 1)) is None
+    chance.LEARNED.write_text(json.dumps(b)); assert chance.weights() == b["weights"]
+    for bad in ("{", '{"weights": [1]}', '{"weights": null}', '{"weights": [1,2,3,4,5,6,"x"]}'): chance.LEARNED.write_text(bad); assert chance.weights() == first
+def test_coach_play_matches_the_bots(monkeypatch, tmp_path):
+    """What a setting would have done is worked out with the bots' own rules."""
+    from bot import coach, eager, chance, side; import random, pandas as pd; from bot.strategy import decide, moves; r = random.Random(4); cfg = load_config(); rows = []
+    for i in range(1500): up = round(r.uniform(.03, .97), 2); rows.append(dict(ticker=f"T{i}", day="d", left=(k := r.randint(1, 14)), exact=float(k), gap=r.choice([1, -1])*r.uniform(1, 500), move=r.uniform(10, 60), up_cost=up, down_cost=round(1.01-up, 2), yes=r.random() < .5, chance=min(.99, max(.01, up+r.uniform(-.1, .1)))))
+    d = coach.tidy(pd.DataFrame(rows)); T = lambda bot, how: len(coach.play(bot, d, cfg, how)); cfg["price"]["robinhood_offset"] = 0
+    for lv in range(5):
+        c = eager.rules(cfg, "main", lv); l = eager.rules(side.LATE_ONLY, "late98", lv); o = eager.edge(chance.settings(cfg), lv); say = lambda c, x: decide(c, 1e5+x["gap"], 1e5, x["exact"], x["up_cost"], x["down_cost"], x["move"])[0]
+        edge = [r for r in rows if r["exact"] >= 1 and say(c, r)]; assert abs(T("main", lv)-len(edge)) == 0 and T("chance", lv) == sum(chance.choose(x["chance"], x["gap"], (1, x["up_cost"]), (1, x["down_cost"]), o)[0] is not None for x in rows)
+        assert abs(T("late98", lv)-sum(bool(say(l, x)) and (x["up_cost"] if x["gap"] > 0 else x["down_cost"]) <= .98 for x in rows)) == 0
+    monkeypatch.setattr(chance, "LEARNED", tmp_path/"l.json"); assert [a for a, _ in coach.models()] == [""]; chance.LEARNED.write_text('{"history": [["2027-01-01", [1]], ["2027-02-01", [2]]]}'); assert [a for a, _ in coach.models()] == ["2027-02-01", "2027-01-01", ""]
+    assert T("main", "no late") < T("main", 2) < T("main", "early 11 to 5")

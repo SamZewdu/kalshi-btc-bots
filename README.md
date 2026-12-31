@@ -30,6 +30,8 @@ macOS blocks `Start.command` the first time, because it came from the internet. 
 
 Let them run for a while before using real money. The Results tab shows how each bot is doing, and the Bots tab explains its rules in plain words.
 
+**What you'll see:** on paper, each bot has its own account. It starts with $10, bets 10% of what it has, and is topped back up to $10 when it falls below. Top-ups aren't counted as profit. Green arrows are bets that won and red ones lost. Four bots that did badly for us are hidden but still run, and a button shows them. You can change all of this in `config.yaml`.
+
 ## 2. Add your Kalshi account
 
 You need your own [Kalshi](https://kalshi.com) account, with money in it. Kalshi decides who can use it and where.
@@ -47,7 +49,7 @@ Connecting only reads your balance. It doesn't place a bet.
 
 All of this is on the **Real** tab.
 
-1. **Move money to the crypto part of your Kalshi balance.** Kalshi keeps it apart from the rest: https://kalshi.com/account/exchange-indexes
+1. **Move money to the crypto part of your Kalshi balance.** Kalshi keeps it apart from the rest: https://kalshi.com/account/exchange-indexes. Or click **Keep the whole balance ready**, and it moves everything there now and after each deposit.
 2. **Pick the bot to follow.** Your account copies that bot's bets and no others.
 3. **Set your limits and click Save:** the size of each bet, the loss that stops betting for the day, and the loss that stops it until you restart it. All three are percentages of what you have at Kalshi. Start small. If you skip this, it bets $5 at a time and stops for the day before losing more than $25, with no limit on the total.
 4. **Click Switch on.** From that moment it bets real money, without asking you each time.

@@ -6,6 +6,7 @@ import csv, datetime as dt, json, math, threading, time
 from . import eager, feeds, ledger, real_money
 from .strategy import ROOT, load_config, fee, moves, stopped
 MODEL, TRADES, LOOKS, PAGE = ROOT/"bot"/"chance_model.json", ROOT/"data"/"chance_trades.csv", ROOT/"data"/"chance_looks.csv", ROOT/"vault"/"Chance bot.md"
+LEARNED = ROOT/"data"/"chance_learned.json"      # its latest monthly refresh, from bot/coach.py
 WAITING = ROOT/"data"/"chance_waiting.json"      # looks at a market that hasn't finished, so a restart doesn't lose them
 COLS = ["ticker","entered","side","btc","target","gap","minutes_left","chance","cost","edge","contracts","fee","result","settled_at","pnl","eager","need"]
 LOOK = ["ticker","at","minutes_left","gap","normal_moves","kalshi","chance","result"]
@@ -19,6 +20,14 @@ def facts(z, left, mid):
 
 def chance(z, left, mid, weights): return 1/(1+math.exp(-sum(a*b for a, b in zip(facts(z, left, mid), weights))))
 
+def weights():
+    """Its latest monthly refresh, or the model it started with if there is none yet."""
+    try:
+        w = json.loads(LEARNED.read_text())["weights"]
+        if len(w) == 7 and all(type(v) in (int, float) and math.isfinite(v) for v in w): return w
+    except (OSError, ValueError, KeyError, TypeError): pass
+    return json.loads(MODEL.read_text())["weights"]
+
 def settings(cfg): return {**DEFAULTS, **(cfg.get("chance_bot") or {})}
 
 def choose(p_up, gap, up, down, o):
@@ -30,8 +39,8 @@ def choose(p_up, gap, up, down, o):
     if edge*100 < o["min_edge_cents"]: return None, n, c, p, edge, "edge too small"
     return side, n, c, p, edge, ""
 
-def blocked(o, rows, today):
-    """The loss limits. None means it may buy."""
+def blocked(o, rows, today, bot=None):
+    """The loss limits. None means it may buy. Only the bot that real bets follow stops after a big drop, so the others keep collecting results."""
     if stopped(): return "stopped by the STOP file"
     x = [r for r in rows if ledger.day(r) == today]; lost = -sum(float(r["pnl"]) for r in x if r["result"])
     risk = sum(float(r["contracts"])*float(r["cost"])+float(r["fee"]) for r in x if not r["result"])
@@ -39,7 +48,7 @@ def blocked(o, rows, today):
     total = peak = 0
     for r in rows:
         if r["result"]: total += float(r["pnl"]); peak = max(peak, total)
-    if peak-total >= o["max_drop_from_peak"]: return "dropped too far from its best point"
+    if bot and peak-total >= o["max_drop_from_peak"] and bot == real_money.following(): return "dropped too far from its best point"
 
 def look(mk, left, o, weights):
     """One look at the live market. -> (the look, the trade or None, edge)"""
@@ -86,7 +95,7 @@ def verdict(done):
 def page(rows, last="", o=None):
     cash = lambda v: f"{'-' if v < 0 else '+'}${abs(v):,.2f}"; done = [r for r in rows if r["result"]]; n = len(done); looks = ledger.read(LOOKS); s = score(looks); avg = lambda f: sum(map(f, done))/n; o = o or settings(load_config())
     out = ["# Chance bot", "", f"Pretend money, separate from the [[Scoreboard]]. Last update: {dt.datetime.now():%b %-d, %-I:%M %p}.", "", f"**{verdict(done)}**", "",
-           "This bot works the way the [GitHub bot](https://github.com/ryanfrigo/kalshi-ai-trading-bot) does, tuned for BTC 15-minute markets. Once a minute it works out the chance of Up from BTC's gap, the time left and Kalshi's own price. "
+           "This bot works the way the [GitHub bot](https://github.com/ryanfrigo/kalshi-ai-trading-bot) does, tuned for BTC 15-minute markets. Its model learns again every month from the past six months: see [[Bot updates]]. Once a minute it works out the chance of Up from BTC's gap, the time left and Kalshi's own price. "
            f"It buys the side BTC is on when that chance beats the cost by at least {o['min_edge_cents']:g} cents after fees. See [[GitHub bot comparison]].", "",
            "| Finished trades | Won | It expected | Needed to break even | Profit |", "|---|---|---|---|---|",
            f"| {n} | " + (f"{avg(lambda r: r['result'] == 'won'):.1%} | {avg(lambda r: float(r['chance'])):.1%} | {avg(lambda r: float(r['cost'])+fee(float(r['cost']))):.1%} | {cash(sum(float(r['pnl']) for r in done))} |" if n else "| | | |"), "",
@@ -120,7 +129,7 @@ def waiting():
     except (OSError, ValueError): return []
 
 def run(stop=None):
-    weights = json.loads(MODEL.read_text())["weights"]; rows, looks, mk, checked, best, why, last, seen = ledger.read(TRADES), waiting(), None, 0, None, "", "", set(); page(rows)
+    rows, looks, mk, checked, best, why, last, seen = ledger.read(TRADES), waiting(), None, 0, None, "", "", set(); page(rows)
     while not (stop and stop.is_set()):
         try:
             if time.time()-checked > 30:
@@ -131,11 +140,11 @@ def run(stop=None):
                 mk = None; mk = feeds.open_market(); best, why, seen = None, "", {math.ceil(r["minutes_left"]) for r in looks if mk and r["ticker"] == mk["ticker"]}
             left = (mk["close_ts"]-time.time())/60 if mk else 0; k = math.ceil(left); o = eager.edge(settings(load_config()))
             if o["enabled"] and 1 <= k <= 14 and k-left < .25 and k not in seen:       # once a minute, at the same moments it learned from
-                mk["move"] = feeds.usual_move(); s, t, edge = look(mk, (mk["close_ts"]-time.time())/60, o, weights); seen.add(k)
+                mk["move"] = feeds.usual_move(); s, t, edge = look(mk, (mk["close_ts"]-time.time())/60, o, weights()); seen.add(k)
                 if s: looks.append(s); WAITING.write_text(json.dumps(looks))
                 if edge is not None: best = edge if best is None else max(best, edge)
                 if t and not any(r["ticker"] == mk["ticker"] for r in rows):
-                    why = blocked(o, rows, dt.date.today()) or ""
+                    why = blocked(o, rows, dt.date.today(), "chance") or ""
                     if not why:
                         rows.append(t); write(TRADES, COLS, rows); real_money.follow("chance", t); page(rows, last)
                         print(f"  CHANCE BOT buys {t['side']} x{t['contracts']} at {t['cost']}: chance {t['chance']:.1%}, edge {100*t['edge']:.1f} cents", flush=True)

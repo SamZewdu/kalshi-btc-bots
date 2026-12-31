@@ -93,6 +93,7 @@ def run(minutes=None):
     from . import ev, ev_wide; ev.start()  # ev_wide is the same with offers further under, off unless ev_wide_bot is enabled
                # offers a little under the fair price and waits, off unless ev_bot is enabled in config.yaml
     from . import winners; winners.start()  # buys what Polymarket's steadiest winners hold, off unless winners_bot is enabled in config.yaml
+    from . import coach; coach.start()    # once a day it compares the bots' settings on new markets, off unless evidence_check is enabled in config.yaml
     real_money.start()                      # checks on real bets, if the owner connected a Kalshi account
     from . import view; view.start()        # the live page at http://localhost:8777
     while time.time() < end:
@@ -110,6 +111,7 @@ def run(minutes=None):
                     ledger.skip(dict(closed=f"{dt.datetime.fromtimestamp(mk['close_ts']):%Y-%m-%d %H:%M}", ticker=mk["ticker"], main=explain(seen, use, "main"), late=explain(seen, use, "late"),
                                      failed_checks=seen.get("failed", 0))); ledger.scoreboard(rows)
                 seen = {}; mk = None; mk = feeds.open_market()
+                view.keep_accounts()
                 if mk: print(f"{dt.datetime.now():%H:%M} {mk['ticker']} target ${mk['target']:,.2f}", flush=True)
             if mk and time.time() - mk.get("move_at", 0) > 60: mk["move_at"] = time.time(); mk["move"] = feeds.usual_move()
             if mk and not any(t["ticker"] == mk["ticker"] for t in rows):

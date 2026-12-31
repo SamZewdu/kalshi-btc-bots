@@ -118,7 +118,7 @@ def run(stop=None):
                 s, t = look(mk, k, o); seen.add(k)
                 if s: looks.append(s); wait_for(looks)
                 if t and not any(r["ticker"] == mk["ticker"] for r in rows):
-                    why = blocked(o, rows, dt.date.today())
+                    why = blocked(o, rows, dt.date.today(), "predict")
                     if why: print(f"  PREDICTION BOT would buy {t['side']}, but: {why}", flush=True)
                     else: rows.append(t); save(rows); real_money.follow("predict", t); print(f"  PREDICTION BOT buys {t['side']} x{t['contracts']} at {t['cost']}: chance {t['chance']:.1%}, edge {100*t['edge']:.1f} cents", flush=True)
         except Exception as e: print(f"  prediction bot: {type(e).__name__}: {e}", flush=True); time.sleep(5)

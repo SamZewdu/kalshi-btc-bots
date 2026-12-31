@@ -28,7 +28,11 @@ late_rule:                  # enter at or BELOW the multiplier, close to the end
 price:
   robinhood_offset: 10       # subtract this from Robinhood's price first. It runs about 5-9 dollars high
 
-money:                      # pretend money for now
+bot_accounts:               # each bot's own account on the page. Old bets are worked out again when you change these
+  start_dollars: 10         # what each bot starts with. An account that falls below this is topped back up to it
+  bet_percent: 10           # how much of its account a bot bets each time
+
+money:                      # the size bets are written down at, for every bot. The page turns it into the account sizes above, so there's no need to change it
   dollars_per_trade: 10
 
 real_money:                 # REAL bets on your own Kalshi account, copying the bot you choose on the page. Off until you connect it and switch it on at http://localhost:8777
@@ -60,7 +64,7 @@ chance_bot:                 # a second pretend bot, built like the one on GitHub
   min_edge_cents: 2         # its chance of winning must beat the cost by this much, after fees
   min_price_cents: 30       # never buys at this price or lower
   dollars_per_trade: 10
-  max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
+  max_drop_from_peak: 150   # stops buying for good this far below its best point, counted at the size above. Only while real bets follow it. If not, it keeps going
 
 dip_bot:                    # the main bot's pick, bought only after its price drops. It doesn't affect the bots above
   enabled: true             # results are on the "Dip bot" page in Obsidian
@@ -70,27 +74,24 @@ dip_bot:                    # the main bot's pick, bought only after its price d
 solo_bot:                  # the candidate to run on its own one day: the main rule at Normal, on Coinbase's price. Locked in bot/solo.py so its test stays fair
   enabled: true             # results and pass marks are on the "Solo bot" page in Obsidian
   dollars_per_trade: 10
-  max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
+  max_drop_from_peak: 150   # stops buying for good this far below its best point, counted at the size above. Only while real bets follow it. If not, it keeps going
 
 predict_bot:                # bets on the predictions the research loop came up with. Locked in bot/predict.py so its test stays fair
   enabled: true             # results are on the "Prediction bot" page in Obsidian. false turns it off
   dollars_per_trade: 10
-  max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
+  max_drop_from_peak: 150   # stops buying for good this far below its best point, counted at the size above. Only while real bets follow it. If not, it keeps going
 
 filter_bot:                 # the Solo bot's rule, but a model has to agree each bet is worth its price. Locked in bot/solofilter.py so its test stays fair
   enabled: true             # results are on the "Filtered Solo bot" page in Obsidian. false turns it off
   dollars_per_trade: 10
-  max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
 
 ev_bot:                     # the Positive EV bot: offers a little under the fair price and waits for someone to sell to it. Locked in bot/ev.py so its test stays fair
   enabled: true             # results are on the "Positive EV bot" page in Obsidian. false turns it off
   dollars_per_trade: 5      # for each offer. It has one on Up and one on Down, so at most twice this in a market
-  max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
 
 ev_wide_bot:                # the same bot, but it offers at least 2.5 cents under the fair price in place of 0.5, to see which distance works better. Locked in bot/ev_wide.py
   enabled: true             # results are on the "Wide EV bot" page in Obsidian. false turns it off
   dollars_per_trade: 5      # for each offer, the same as ev_bot
-  max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
 
 every_bot:                  # one bet in every single market, only at this multiplier or higher. No loss limit, and real bets can't follow it
   enabled: true             # results are on the "Every market bot" page in Obsidian. false turns it off
@@ -100,18 +101,26 @@ every_bot:                  # one bet in every single market, only at this multi
 gold_bot:                   # the main rule at Normal on Kalshi's 15-minute gold markets. Locked in bot/gold.py so its test stays fair. Real bets can't follow it
   enabled: true             # results are on the "Gold bot" page in Obsidian. false turns it off
   dollars_per_trade: 10
-  max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
 
 winners_bot:                # follows the 20 wallets that won most steadily on Polymarket's Bitcoin 15-minute markets, and buys the same side here. Locked in bot/winners.py so its test stays fair. Real bets can't follow it
   enabled: true             # results are on the "Winners bot" page in Obsidian. false turns it off
   dollars_per_trade: 10
-  max_drop_from_peak: 150   # stops buying for good if its total falls this far below its best point
 
 sell_early:                 # sell when Bitcoin is on course to cross the target within a minute, going by its speed over the past 3 minutes
   main_bot: true            # false = the Main bot holds to the end. Real bets that copy the Main bot sell when it sells
 
 stop_test:                  # compares three ways of selling early with holding, on the Main bot's bets. It decides nothing by itself
   enabled: true             # results are on the page's Results tab, and on "Stop loss test" in Obsidian
+
+evidence_check:             # compares each bot's settings with others on every new market, and changes a bot only when there's enough proof. It never changes the Main bot or a bot that real bets follow
+  enabled: true             # results are on the page's AI log tab, and on "Bot updates" in Obsidian. false = nothing changes by itself, and the Chance bot keeps its latest model
+
+hidden_bots:                # not shown on the page, but they keep running and collecting results. The page has a button to show them. Delete a line to bring that bot back for good
+  - predict                 # Prediction bot
+  - every                   # Every market bot
+  - winners                 # Winners bot
+  - middle                  # Middle price
+  # others you can add: chance, coinbase, late98, limit, dip, solo, filter, ev, wide, gold. The Main bot and the bot your real bets follow always show
 
 other_devices:              # opening the live page on another PC, phone or tablet
   can_look: false           # anyone on the same Wi-Fi can look, but only this Mac can move the sliders. true opens it

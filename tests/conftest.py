@@ -4,4 +4,4 @@ def _no_real_money(tmp_path, monkeypatch):
     """No test can see the owner's Kalshi key or reach the account: these tests also run by themselves on the Mac that bets."""
     from bot import real_money
     def never(*a, **k): raise AssertionError("a test tried to reach the real account")
-    monkeypatch.setattr(real_money, "DIR", tmp_path/"kalshi-bots"); monkeypatch.setattr(real_money._s, "send", never); monkeypatch.setattr(real_money, "_now", dict(money=None, trouble="", at=0))
+    monkeypatch.setattr(real_money, "DIR", tmp_path/"kalshi-bots"); monkeypatch.setattr(real_money._s, "send", never); monkeypatch.setattr(real_money, "_now", real_money._fresh())

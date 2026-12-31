@@ -9,9 +9,11 @@ Everything about the account lives in ~/.kalshi-bots, outside the project, so no
     day.json      what the portfolio was worth when today began, so the daily stop stays the same all day. Also when the owner had today's loss count start over
     total.json    when the owner had the total loss limit start again. Missing means it counts from the first bet that has a `worth`
     follow.json   which bot it copies. Missing means the Solo bot
+    move.json     whether money in other parts of the account is moved to the part crypto bets use. Missing means no
     bets.csv      every real bet, written down BEFORE it is sent
 An order is sent once and never again. If the answer gets lost, watch() asks Kalshi what happened.
-It sells in one case only: the Main bot sold its bet early, and this is the real copy of that bet. It sells at most what it bought itself, never the owner's own contracts, and it never buys back in."""
+It sells in one case only: the Main bot sold its bet early, and this is the real copy of that bet. It sells at most what it bought itself, never the owner's own contracts, and it never buys back in.
+It moves money in one case only: the owner switched that on, and the money goes from another part of their own Kalshi account to the part crypto bets use. Never out of the account, and never the other way."""
 import base64, contextlib, csv, datetime as dt, fcntl, json, os, sys, threading, time, uuid
 from decimal import Decimal, ROUND_DOWN, ROUND_FLOOR
 from pathlib import Path
@@ -31,7 +33,8 @@ TOTAL = 50      # the total loss limit in percent, until the owner saves another
 FRESH, GIVE_UP, STALE, DEAREST = 5, 120, 180, Decimal(".99")      # seconds a bet stays worth copying; seconds before a missing order counts as never placed; seconds a balance is good enough to size a bet; never offers more than this
 BOTS, FIRST = ("solo", "main", "chance", "coinbase", "late98", "middle", "dip", "predict"), "solo"      # the ones it can follow. The limit test only guesses whether its offers would fill, so it isn't one
 MOVE_MONEY = "https://kalshi.com/account/exchange-indexes"
-_s, _lock, _now = requests.Session(), threading.RLock(), dict(money=None, trouble="", at=0)
+def _fresh(): return dict(money=None, trouble="", at=0, part=None, others={}, seen={}, moved=None, move_trouble="", move_wait=0, soon=False)
+_s, _lock, _now = requests.Session(), threading.RLock(), _fresh()
 
 # ---- settings, files and the switch
 def settings(cfg):
@@ -192,6 +195,15 @@ def _send(order):
         except (ValueError, KeyError, TypeError): raise Unknown("an answer that couldn't be read")
     if 400 <= r.status_code < 500 and r.status_code != 408 and code not in ("order_in_progress", "order_already_exists"): raise Refused(plain(r.status_code, code, details))
     raise Unknown(f"{r.status_code} {code}".strip())
+
+def _transfer(source, part, cents):
+    """The only place that moves money, always inside the owner's own account. Tried once: the next round looks at the balance again instead of repeating it."""
+    path = API+"/portfolio/intra_exchange_instance_transfer"      # the amount is in hundredths of a cent
+    try: r = _s.post(SITE+path, json=dict(client_transfer_id=str(uuid.uuid4()), source="event_contract", destination="event_contract", source_exchange_shard=source, destination_exchange_shard=part, amount=cents*100), headers=_headers("POST", path), timeout=10, allow_redirects=False)
+    except requests.RequestException as e: raise Unknown(type(e).__name__)
+    if r.status_code == 200: return
+    if 400 <= r.status_code < 500 and r.status_code != 408: raise Refused(plain(r.status_code, *_reason(r)))
+    raise Unknown(str(r.status_code))
 
 def plain(status, code, details):
     """Kalshi's error codes in plain words. The list is on docs.kalshi.com/getting_started/order_errors."""
@@ -364,13 +376,36 @@ def sort_out(r):
         if res in ("yes", "no"): left = kept(r); stake = at_stake(r); ledger.settle(r, res); r["pnl"] = round((left if r["result"] == "won" else 0)-stake, 2); _change(r["id"], result=r["result"], pnl=r["pnl"], settled_at=val); print(f"  REAL BET {r['ticker']} {r['result']} ${r['pnl']:+.2f}", flush=True)
 
 def money():
-    """(all the money ready to bet, the part of it that crypto bets can use, the whole portfolio: that money plus what open bets are worth now). Kalshi keeps those apart, and only its own app and website move money across by themselves."""
-    part = feeds._get(f"{feeds.KALSHI}/series/KXBTC15M")["series"].get("exchange_index", 0); j = _ask("/portfolio/balance")
+    """(all the money ready to bet, the part of it that crypto bets can use, the whole portfolio: that money plus what open bets are worth now). Kalshi keeps those apart. Its own app and website move money across for an order, but an order through a key can't."""
+    known = feeds._get(f"{feeds.KALSHI}/series/KXBTC15M")["series"].get("exchange_index"); part = known or 0; j = _ask("/portfolio/balance")
+    _now.update(part=known if type(known) is int else None, others={b["exchange_index"]: int(Decimal(str(b["balance"]))*100) for b in j.get("balance_breakdown") or [] if b["exchange_index"] != part})      # whole cents
     cash = float(j["balance_dollars"]); return cash, sum(float(b["balance"]) for b in j.get("balance_breakdown") or [] if b["exchange_index"] == part), cash+float(j["portfolio_value_dollars"])
 
 def refresh():
     _now.update(money=money(), trouble="", at=time.time())
     if percents(): day_start()
+
+def moves(): return _load("move.json").get("on") is True
+
+def top_up(now=False):
+    """Moves whatever is in other parts of the account to the part crypto bets use. By itself it only takes money that was already there a minute ago, so it can't grab what Kalshi's app just moved for one of the owner's own orders."""
+    before, _now["seen"] = _now["seen"], dict(_now["others"])
+    if not (moves() and connected()) or stopped() or _now["part"] is None or not now and time.time() < _now["move_wait"]: return
+    _now["move_trouble"] = ""
+    for source, cents in _now["others"].items():
+        n = cents if now else min(cents, before.get(source, 0))
+        if n < 1: continue
+        try: _transfer(source, _now["part"], n)
+        except (Refused, Unknown) as e: _now.update(move_trouble=str(e) if isinstance(e, Refused) else "no clear answer from Kalshi", move_wait=time.time()+600, seen={}); print(f"  REAL MONEY: couldn't move ${n/100:.2f} to the crypto part: {_now['move_trouble']}", flush=True); return
+        _now.update(moved=(n/100, time.time()), soon=True, seen={}); print(f"  REAL MONEY: moved ${n/100:.2f} to the crypto part of the Kalshi account", flush=True)
+
+def keep_ready(on):
+    """The page's button. Switching it on moves the money right away."""
+    if on is not True: return _save("move.json", json.dumps(dict(on=False)))
+    if not connected(): raise ValueError("Connect your Kalshi account first")
+    try: refresh()
+    except Exception as e: raise ValueError(f"Nothing was changed: {e if isinstance(e, Refused) else 'Kalshi is not answering'}")
+    _save("move.json", json.dumps(dict(on=True))); top_up(now=True)
 
 def look():
     """One round of checking. Each part fails on its own."""
@@ -379,8 +414,9 @@ def look():
         if r["status"] == "sending" or r["status"] == "filled" and not r["result"]:
             try: sort_out(r)
             except Exception as e: print(f"  real bets: couldn't check {r['ticker']}: {type(e).__name__}: {e}", flush=True)
-    if time.time()-_now["at"] > 60:
-        try: refresh()
+    if time.time()-_now["at"] > 60 or _now["soon"]:
+        _now["soon"] = False
+        try: refresh(); top_up()
         except Exception as e: _now.update(money=None, trouble=f"Kalshi: {e}" if isinstance(e, Refused) else "Kalshi isn't answering")
         _now["at"] = time.time()
 
@@ -452,6 +488,7 @@ def press(j):
         elif do == "follow":
             if j.get("bot") not in BOTS: raise ValueError("It can't follow that bot")
             _save("follow.json", json.dumps(dict(bot=j["bot"]))); print(f"  REAL BETS now follow {j['bot']}", flush=True)
+        elif do in ("move_on", "move_off"): keep_ready(do == "move_on"); print(f"  REAL MONEY: keeping the whole balance ready for crypto bets is {do[5:]}", flush=True)
         elif do in ("on", "off"): switch(do == "on"); print(f"  REAL BETS switched {do}", flush=True)
         else: raise ValueError("no such button")
     except (ValueError, OSError) as e: return dict(state(), error=str(e))
@@ -459,7 +496,8 @@ def press(j):
 
 def state():
     """What the page shows. The private key is never part of it."""
-    out = dict(possible=sys.platform == "darwin", connected=connected(), on=is_on(), follows=following(), choices=BOTS, public=public(), money=_now["money"], checked=_now["at"], trouble=_now["trouble"], where=MOVE_MONEY, percent=percents(), reset=_reset(), counted=_so_far(), from_now=_before_today() if _now["money"] else None)
+    out = dict(possible=sys.platform == "darwin", connected=connected(), on=is_on(), follows=following(), choices=BOTS, public=public(), money=_now["money"], checked=_now["at"], trouble=_now["trouble"], where=MOVE_MONEY, percent=percents(), reset=_reset(), counted=_so_far(), from_now=_before_today() if _now["money"] else None,
+               moves=moves(), others=sum(_now["others"].values())/100, moved=_now["moved"], move_trouble=_now["move_trouble"])
     try: o = settings(load_config()); out.update(stake=o["dollars_per_bet"], stop=o["max_loss_per_day"], total=o["max_loss_total"], total_percent=o.get("total_percent"), worse=o["max_worse_cents"], sells=o["sell_early"], most=o["most_eager"])
     except Exception as e: out["trouble"] = f"Real bets are blocked: {e}"; o = None
     rows = bets(); done = [r for r in rows if r["result"]]; sure = [r for r in rows if r["confirmed"]]; f = lambda v: float(v) if v not in ("", None) else None

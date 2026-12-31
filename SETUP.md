@@ -30,7 +30,7 @@ git fetch origin bets-backup && mkdir -p restored && git archive FETCH_HEAD | ta
 - **Selling early:** when the Main bot sells its bet early, the real copy of that bet is sold too, in one try, for at most 5 cents a contract less than the bot saw (`sell_early` and `sell_worse_cents`). It never sells contracts Sam bought by hand and never buys back in. Whatever isn't sold is held to the end. With the switch off or `STOP` on, nothing is sold. Bets copied from other bots hold to the end.
 - **Other settings** are under `real_money` in `config.yaml`, such as how much worse a price it accepts.
 - **Stop:** Switch off on the Real tab, or a file named `STOP` in this folder, which stops every bot. Bets already placed stay open until their market closes.
-- **Money for crypto:** Kalshi keeps it apart from the rest of the balance, and bets through a key can't move it: https://kalshi.com/account/exchange-indexes
+- **Money for crypto:** Kalshi keeps it apart from the rest of the balance, and deposits land in another part. With "Keep the whole balance ready" switched on (Real tab), the bots check every minute and move everything to the crypto part. Money only moves inside Sam's own account and only in that direction. Off until Sam switches it on, and `STOP` pauses it. By hand: https://kalshi.com/account/exchange-indexes. Kalshi's own automatic setting only moves $100 or more.
 - **A lost answer** is looked up at Kalshi, never sent again. Only the project folder that connected can bet, so a test copy can't.
 
 ## Order of work for the server
