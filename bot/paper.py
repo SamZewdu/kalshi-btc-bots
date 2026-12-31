@@ -90,7 +90,7 @@ def run(minutes=None):
     from . import predict; predict.start()      # bets on the research loop's predictions, off unless predict_bot is enabled in config.yaml
     from . import solofilter; solofilter.start()      # the solo rule, when a model agrees with the price, off unless filter_bot is enabled in config.yaml
     stops.start()                           # looks once a minute at whether the Main bot should sell early, and compares ways to do it. Off when stop_test and sell_early are both off in config.yaml
-    from . import ev, ev_wide; ev.start()  # ev_wide is the same with offers further under, off unless ev_wide_bot is enabled
+    from . import ev, ev_wide, favorite; ev.start()  # favorite waits at the best price on a 70 to 90¢ side, off unless favorite_bot is enabled. ev_wide is the same with offers further under, off unless ev_wide_bot is enabled
                # offers a little under the fair price and waits, off unless ev_bot is enabled in config.yaml
     from . import winners; winners.start()  # buys what Polymarket's steadiest winners hold, off unless winners_bot is enabled in config.yaml
     from . import coach; coach.start()    # once a day it compares the bots' settings on new markets, off unless evidence_check is enabled in config.yaml

@@ -5,6 +5,7 @@ A new bot in view.BOTS needs its own entry in rules(); a test checks that."""
 import math
 from . import chance, dip, eager, ev, every, gold, limit, predict, side, solo, solofilter, stops, winners
 from .ev_wide import wide
+from .favorite import favorite
 from .strategy import fee, needed
 MOVE, START = 20, 60000      # the made-up market in the examples: Bitcoin normally moves $20 a minute, and the target is $60,000
 
@@ -91,6 +92,11 @@ def rules(bot, cfg, level=None, bet=None):
         return dict(idea="It starts from Kalshi's price, corrects it a little for things Kalshi's price may miss, and buys when a side looks too cheap.", windows=[[14, .75]],
                     steps=[["When it looks", "Once a minute, from 14 minutes left to 1 minute left."], ["Its own chance", "It takes Kalshi's price and adjusts it for how far Bitcoin is from the target, and for small differences between Coinbase, Bitstamp and Kalshi's own Bitcoin price."], ["Compare", f"It buys the better side if its chance beats the price plus Kalshi's fee by at least {c(e)}."], ["Either side", "It may buy the side Bitcoin isn't on, if that side is too cheap."], ["After buying", "It holds to the end. It never sells early, and it makes one bet per market."]],
                     example=f"Down costs {c(p)} and the fee is about {c(fee(p))}. With the {c(e)} edge on top, it only buys if it thinks Down has a chance of at least {100*(p+fee(p)+e):.1f}%.", know="It buys cheaper sides than the Main bot, so it loses more often, but each win pays more. Judge it by profit, not by how often it wins.")
+    if bot == "favorite":
+        r, o = favorite.RULE, favorite.settings(cfg); p = .78
+        return dict(idea="It backs the side that is already likely to win, but it waits for a seller instead of paying the asking price.", windows=[[r["first"], r["last"]]],
+                    steps=[["Which side", f"The one whose best buying price is between {c(r['low'])} and {c(r['high'])}. Only one side can be."], ["The offer", f"With {r['first']} to {r['last']} minutes left, it offers that best buying price, for about {usd(o['dollars_per_trade'])}, and waits in line."], ["When the price moves", f"Once the best price is {c(r['move'])} away from its offer, it makes a new one at the back of the line. It stops if the side leaves the {c(r['low'])} to {c(r['high'])} range."], ["No fee", "Kalshi charges a fee for taking a price right away, not for waiting with an offer."], ["After buying", "It holds to the end. It makes one bet per market."]],
+                    example=f"People offer {c(p)} for Up and ask {c(p+.01)}. It offers {c(p)} too, and buys once everyone ahead of it in line has. If Up wins it makes about {usd(o['dollars_per_trade']/p*(1-p))}. If not, it loses {usd(o['dollars_per_trade'])}.", know="An offer fills most easily when the price is falling, so it may get the bad side of its trades. On past markets it made between +0.1¢ and +1.7¢ a contract, depending on how often offers fill. That is what it is testing.")
     if bot in ("ev", "wide"):
         x = ev if bot == "ev" else wide; r, o = x.RULE, x.settings(cfg); f = .602; p = x.offer_at(f); q = x.offer_at(1-f)
         return dict(idea=("" if x is ev else "The Positive EV bot with one change: it offers further under the fair price. ")+"It doesn't guess where Bitcoin is going. It tries to buy a little under the fair price, by making an offer and letting someone sell to it.", windows=[[r["first"], r["last"]]],

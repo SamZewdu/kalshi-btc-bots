@@ -822,7 +822,7 @@ def test_guide_says_when_main_sells():
 def test_wide_ev_is_the_same_bot_further_under(tmp_path, monkeypatch):
     from bot import ev, view, real_money; from bot.ev_wide import wide, compare
     assert ev.RULE["edge"] == .005 and ev.RULE["keep"] == (.002, .02) and wide.RULE["edge"] == .025 and wide.RULE["keep"] == (.022, .04) and {k: v for k, v in wide.RULE.items() if k not in ("edge", "keep")} == {k: v for k, v in ev.RULE.items() if k not in ("edge", "keep")}
-    assert [wide.offer_at(x) for x in (.605, .625, .3)] == [.58, .60, .27] and ev.offer_at(.605) == .60 and wide.CSV != ev.CSV and wide.PAGE != ev.PAGE and wide._now is not ev._now and ev.TWINS == [wide] and "wide" not in real_money.BOTS
+    assert [wide.offer_at(x) for x in (.605, .625, .3)] == [.58, .60, .27] and ev.offer_at(.605) == .60 and wide.CSV != ev.CSV and wide.PAGE != ev.PAGE and wide._now is not ev._now and wide in ev.TWINS and "wide" not in real_money.BOTS
     assert wide.settings(dict(ev_bot=dict(dollars_per_trade=9)))["dollars_per_trade"] == 5 and ev.settings(dict(ev_wide_bot=dict(enabled=True)))["enabled"] is False
     r = lambda at, pnl: dict(ticker=at, entered=f"2026-12-29T{at}:00:00-07:00", result="won", contracts=10, cost=.5, pnl=pnl, later=""); x = compare([r("20", 9), r("22", 1)], [r("21", 2)]); assert [y["profit"] for y in x] == [1, 2] and compare([r("20", 9)], []) == []
 def test_both_ev_bots_run_on_the_same_prices(tmp_path, monkeypatch):
@@ -898,3 +898,24 @@ def test_coach_play_matches_the_bots(monkeypatch, tmp_path):
         assert abs(T("late98", lv)-sum(bool(say(l, x)) and (x["up_cost"] if x["gap"] > 0 else x["down_cost"]) <= .98 for x in rows)) == 0
     monkeypatch.setattr(chance, "LEARNED", tmp_path/"l.json"); assert [a for a, _ in coach.models()] == [""]; chance.LEARNED.write_text('{"history": [["2027-01-01", [1]], ["2027-02-01", [2]]]}'); assert [a for a, _ in coach.models()] == ["2027-02-01", "2027-01-01", ""]
     assert T("main", "no late") < T("main", 2) < T("main", "early 11 to 5")
+def test_favorite_waits_at_the_best_price():
+    from bot import ev, real_money; from bot.favorite import favorite as fav, Desk
+    T, o = 1_800_000_000., dict(dollars_per_trade=10); mk = dict(ticker="KXBTC15M-26DEC291745-45", target=50000, close_ts=T+600, move=20); B = lambda bid, n=100: dict(up=[(round(bid+.01, 2), 300)], down=[(round(1-bid, 2), n)])
+    assert "favorite" not in real_money.BOTS and fav in ev.TWINS and "place" in vars(Desk) and ev.RULE["edge"] == .005 and "real_money" not in (ev.ROOT/"bot"/"favorite.py").read_text()
+    def go(d, rows, t, b): return d.step(T+t, 50100, 0, b, rows, o)
+    d, rows = Desk(mk), []; [go(d, rows, t, B(.78)) for t in (0, 2, 4, 6)]; f = d.offers["up"]; assert list(d.offers) == ["up"] and f["price"] == .78 and f["queue"] == 100 and f["want"] == 12.82
+    go(d, rows, 8, B(.79)); assert f["end"] == float("inf"); go(d, rows, 10, B(.80)); assert f["end"] == T+10.5      # 1¢ away it stays, 2¢ away it comes down
+    d.fetched = T+14; go(d, rows, 14, B(.80)); go(d, rows, 16, B(.80)); assert d.offers["up"]["price"] == .80
+    sale = lambda i, n, p, t: d.trades.update({i: dict(at=T+t, taker_side="no", yes_price_dollars=str(p), no_price_dollars=str(round(1-p, 2)), count_fp=str(n))})
+    sale("a", 100, .80, 18); assert go(d, rows, 20, B(.80)) == [] and rows == []      # only the line ahead of it was served
+    sale("b", 5, .80, 21); go(d, rows, 22, B(.80)); assert len(rows) == 1 and rows[0]["contracts"] == 5 and rows[0]["cost"] == .80 and rows[0]["fee"] == 0
+    sale("c", 1, .79, 23); go(d, rows, 24, B(.79)); assert rows[0]["contracts"] == 12.5 and not d.offers; [go(d, rows, t, B(.80)) for t in (26, 28)]; assert not d.offers      # one bet per market
+    for b in (.69, .91, .5): d = Desk(mk); [go(d, [], t, B(b)) for t in (0, 2, 4, 6)]; assert not d.offers
+    d = Desk(mk); [go(d, [], t, B(.22)) for t in (0, 2, 4, 6)]; assert list(d.offers) == ["down"] and d.offers["down"]["price"] == .77 and d.offers["down"]["queue"] == 300
+    d = Desk({**mk, "close_ts": T+100}); [go(d, [], t, B(.8)) for t in (0, 2, 4, 6)]; assert not d.offers
+def test_favorite_page(tmp_path, monkeypatch):
+    from bot import view; from bot.favorite import favorite as fav
+    monkeypatch.setattr(fav, "CSV", tmp_path/"f.csv"); monkeypatch.setattr(fav, "PAGE", tmp_path/"f.md"); fav.save([]); assert "| 0 |" in fav.PAGE.read_text()
+    r = dict(dict.fromkeys(fav.COLS, ""), ticker="KXBTC15M-26DEC291745-45", entered="2026-12-29T15:35:00-07:00", side="up", btc=1, target=1, gap=50, minutes_left=9, fair=.785, cost=.78, contracts=10, offered=12.82, waited=5, fee=0, later=.8, result="won", pnl=2.2, eager="Normal")
+    fav.save([r]); assert "+22.0¢" in fav.PAGE.read_text(); b = [x for x in view.bets({})[0] if x["bot"] == "favorite"]; assert len(b) == 1 and b[0]["pnl"] > 0
+    import json; json.dumps(view.ev_signal({}, dict(close=1e9), 1e9-300, None, None, fav.RULE), allow_nan=False)

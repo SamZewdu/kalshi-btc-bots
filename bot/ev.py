@@ -10,7 +10,7 @@ from .chance import blocked
 from .limit import filled
 from .strategy import ROOT, fee, load_config
 KEY, TITLE, CSV, PAGE = "ev_bot", "Positive EV bot", ROOT/"data"/"ev_trades.csv", ROOT/"vault"/"Positive EV bot.md"
-TWINS, EXTRA = [], None      # bot/ev_wide.py adds a second copy of this code here, with other numbers. EXTRA adds lines to a page
+TWINS, EXTRA = [], None      # bot/ev_wide.py and bot/favorite.py add copies of this code here, with other numbers. EXTRA adds lines to a page
 COLS = ["ticker", "entered", "side", "btc", "target", "gap", "minutes_left", "fair", "cost", "contracts", "offered", "queue_ahead", "waited", "fee", "later", "stop_price", "stop_pnl", "result", "settled_at", "pnl", "eager"]
 DEFAULTS = dict(enabled=False, dollars_per_trade=5, max_loss_per_day=None, max_drop_from_peak=150)
 RULE = dict(first=14, last=3, edge=.005, keep=(.002, .02), low=.10, high=.90, jump=1, over=10, wait=30)      # minutes left; how far under fair to offer; when an offer still fits; price range; a jump is this many usual minute moves within `over` seconds, then it waits
@@ -62,12 +62,7 @@ class Desk:
         watched = now-s.past[0][0] >= RULE["over"]/2      # it has to see a few seconds of Bitcoin before it can call it calm
         problem = stop or (f"Coinbase's price is {age:.0f} seconds old" if age > MAX_AGE else "Nobody is offering on one side" if not q else "Kalshi's buy and sell prices are too far apart" if q[1]-q[0] > SPREAD+1e-9 else "")
         open_ = RULE["last"] <= left <= RULE["first"]; ok = open_ and not problem and not fast and watched
-        for side in ("up", "down"):
-            f = s.offers.get(side); fair = q and (q[2] if side == "up" else 1-q[2])
-            if f and (not ok or not RULE["keep"][0] <= fair-f["price"] <= RULE["keep"][1]): f["end"] = min(f["end"], now+LAG)
-            elif not f and ok and not any(r["side"] == side for r in mine):
-                p = offer_at(fair); others = b["down" if side == "up" else "up"]
-                if RULE["low"] <= p <= RULE["high"]: s.offers[side] = dict(price=p, fair=fair, queue=round(sum(n for x, n in others if abs(1-x-p) < 1e-6), 2), want=round(o["dollars_per_trade"]/p, 2), start=now+LAG, end=math.inf, row=None)
+        s.place(now, q, b, ok, mine, o)
         for r in mine:
             if r["result"] or not q: continue
             since = now-feeds.iso(r["entered"]); mid = (q[0]+q[1])/2; sell = q[0] if r["side"] == "up" else 1-q[1]
@@ -76,6 +71,14 @@ class Desk:
         _now.clear(); _now.update(ticker=mk["ticker"], at=now, fair=q and round(q[2], 4), problem=problem, calm=not fast and watched, calm_at=s.calm_at if fast else None, jump=round(RULE["jump"]*mk["move"], 2),
                                   offers=[dict(side=k, price=f["price"]) for k, f in s.offers.items() if f["end"] == math.inf])
         return changed
+    def place(s, now, q, b, ok, mine, o):
+        """Which offers go up and which come down."""
+        for side in ("up", "down"):
+            f = s.offers.get(side); fair = q and (q[2] if side == "up" else 1-q[2])
+            if f and (not ok or not RULE["keep"][0] <= fair-f["price"] <= RULE["keep"][1]): f["end"] = min(f["end"], now+LAG)
+            elif not f and ok and not any(r["side"] == side for r in mine):
+                p = offer_at(fair); others = b["down" if side == "up" else "up"]
+                if RULE["low"] <= p <= RULE["high"]: s.offers[side] = dict(price=p, fair=fair, queue=round(sum(n for x, n in others if abs(1-x-p) < 1e-6), 2), want=round(o["dollars_per_trade"]/p, 2), start=now+LAG, end=math.inf, row=None)
 
 def known(ticker): x = dict(_now); return x if x.get("ticker") == ticker and time.time()-x["at"] < 15 else None
 
