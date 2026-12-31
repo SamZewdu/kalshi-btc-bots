@@ -28,9 +28,11 @@ You need a Mac and an internet connection. Nothing else has to be installed firs
 macOS blocks `Start.command` the first time, because it came from the internet. Double-click it once, then open System Settings > Privacy & Security, scroll down and choose Open Anyway.
 </details>
 
-Let them run for a while before using real money. The Results tab shows how each bot is doing, and the Bots tab explains its rules in plain words.
+Let them run for a while before using real money. The Bots tab shows how each bot is doing. Click one to see its rules in plain words.
 
-**What you'll see:** on paper, each bot has its own account. It starts with $10, bets 10% of what it has, and is topped back up to $10 when it falls below. Top-ups aren't counted as profit. Green arrows are bets that won and red ones lost. Four bots that did badly for us are hidden but still run, and a button shows them. The Polymarket bot makes the Main bot's bets at Polymarket's prices, on paper only, so you can compare the two sites. The amounts and the hidden bots are settings in `config.yaml`.
+**What you'll see:** the main view fits one screen: Bitcoin against the target, what your rules say to do, and the AI suggestion. Click a thin line on the graph to see whose price it is. Every other number is in the Data tab.
+
+On paper, each bot has its own account. It starts with $10, bets 10% of what it has, and is topped back up to $10 when it falls below. Top-ups aren't counted as profit. Green arrows are bets that won and red ones lost. Four bots that did badly for us are hidden but still run, and a button shows them. The Polymarket bot makes the Main bot's bets at Polymarket's prices, on paper only, so you can compare the two sites. The amounts and the hidden bots are settings in `config.yaml`.
 
 ## 2. Add your Kalshi account
 
