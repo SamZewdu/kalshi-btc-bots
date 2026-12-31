@@ -30,7 +30,7 @@ macOS blocks `Start.command` the first time, because it came from the internet. 
 
 Let them run for a while before using real money. The Results tab shows how each bot is doing, and the Bots tab explains its rules in plain words.
 
-**What you'll see:** on paper, each bot has its own account. It starts with $10, bets 10% of what it has, and is topped back up to $10 when it falls below. Top-ups aren't counted as profit. Green arrows are bets that won and red ones lost. Four bots that did badly for us are hidden but still run, and a button shows them. You can change all of this in `config.yaml`.
+**What you'll see:** on paper, each bot has its own account. It starts with $10, bets 10% of what it has, and is topped back up to $10 when it falls below. Top-ups aren't counted as profit. Green arrows are bets that won and red ones lost. Four bots that did badly for us are hidden but still run, and a button shows them. The amounts and the hidden bots are settings in `config.yaml`.
 
 ## 2. Add your Kalshi account
 
