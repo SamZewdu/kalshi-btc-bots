@@ -36,6 +36,22 @@ def judge(looks):
     left, lead, net = looks[-1]; before = looks[:-1]; near = [x for x in looks if x[0] <= left+OVER+.5]; mins = near[0][0]-left; speed = (lead-near[0][1])/mins if mins > .5 else 0
     return [w for w, yes in (("zero", bool(before) and max(x[2] for x in before) >= UP and net <= 0), ("crossed", lead < 0), ("soon", lead+speed < 0)) if yes]
 
+def line(looks, left):
+    """How far on the bet's side of the target BTC has to stay at a check with this many minutes left, or it sells. The same rule as "soon" in judge, turned around."""
+    near = [x for x in looks if x[0] <= left+OVER+.5]; mins = near[0][0]-left if near else 0; return near[0][1]/(mins+1) if mins > .5 else 0
+
+NEAR = .5      # "might sell" starts within half a normal minute's move of that line. Of the first 8 sales, 7 had the warning 20 seconds ahead, and about half the warnings ended in a sale
+def watching(t, r, move, btc, at, now, close):
+    """For the page only: where the Main bot would sell its open bet, when it checks next and how close BTC is. It decides nothing. None if there is no open bet."""
+    if not t or t["result"]: return None
+    looks = json.loads(r["looks"] or "[]") if r else []; start = feeds.iso(t["entered"])+30; minute = now//60; up = 1 if t["side"] == "up" else -1
+    if looks and (close-60*looks[-1][0])//60 >= minute or now % 60 > 25 or now < start: minute += 1      # this minute's check is done or missed, so it's the next one
+    if minute*60+25 < start: minute += 1
+    left = (close-minute*60)/60
+    if left < 1: return dict(state="done", side=t["side"])
+    far = line(looks, left); lead = (btc-float(t["target"]))*up if btc else None; room = None if lead is None else lead-far
+    return dict(state="blind" if room is None or now-at > 10 else "past" if room < 0 else "near" if room < NEAR*(move or 0) else "hold", side=t["side"], line=round(float(t["target"])+up*far, 2), check=max(minute*60, start), room=None if room is None else round(room, 2))
+
 def look(r, left, btc, book):
     """One look at an open bet. Notes the ways that would sell now."""
     sell = worth(book["down" if r["side"] == "up" else "up"], float(r["contracts"])); paid = float(r["cost"])

@@ -398,6 +398,25 @@ def test_where_the_line_may_end():
     from bot import ai
     a = ai.ahead(50100, 50000, .7, 100); assert a["end"] == 50075 and a["low"] < a["price"] < a["high"] and round(a["high"]-a["low"]) == 256      # it never leans more than a quarter of a normal move
     assert ai.ahead(50000, 50000, .55, 100)["end"] == 50012.57 and ai.ahead(50000, 50000, 1, 100)["end"] == 50025 and ai.ahead(50000, 50000, .5, 0)["low"] == 50000
+def test_the_sell_line_on_the_page_matches_the_real_rule():
+    import random
+    from bot import stops
+    R = random.Random(1)
+    for _ in range(3000):
+        first = R.randint(4, 11); looks = [[k-R.uniform(0, .02), R.uniform(-50, 300), 0] for k in range(first, R.randint(1, first-1), -1)]; left = round(looks[-1][0])-1
+        if left < 1: continue
+        lead = R.uniform(-60, 200); far = stops.line(looks, left)
+        if abs(lead-far) > 1e-6: assert ("soon" in stops.judge(looks+[[left, lead, 0]])) == (lead < far)
+    assert stops.line([], 5) == 0      # before the first check it only sells past the target
+def test_watching_for_a_sale():
+    import json
+    from bot import stops
+    t = dict(ticker="A", side="up", target="50000", entered="2026-12-31T13:50:10-07:00", result=""); T = stops.feeds.iso(t["entered"])-10; close = T+600; r = dict(looks="[]"); see = lambda now, btc, r=r, **k: stops.watching({**t, **k}, r, 40, btc, now, now, close)
+    w = see(T+15, 50100); assert w["state"] == "hold" and w["line"] == 50000 and w["check"] == T+60      # the first check waits for half a minute and the next full minute
+    r = dict(looks=json.dumps([[9, 100, 0]])); w = see(T+62, 50100, r); assert w["check"] == T+120 and w["line"] == 50050 and w["room"] == 50 and w["state"] == "hold"
+    assert see(T+100, 50060, r)["state"] == "near" and see(T+100, 50040, r)["state"] == "past" and see(T+121, 50040, r)["check"] == T+120 and see(T+150, 50040, r)["check"] == T+180
+    d = see(T+62, 49900, r, side="down"); assert d["line"] == 49950 and d["room"] == 50 and stops.watching(t, r, 40, 50100, T, T+62, close)["state"] == "blind"
+    assert see(T+545, 50100, r)["state"] == "hold" and see(T+570, 50100, r)["state"] == "done" and see(T+62, 50100, r, result="sold") is None and stops.watching(None, None, 40, 1, 1, 1, 1) is None
 def test_average_of_the_exchanges():
     from bot import view
     line = lambda v: [[100, v], [110, v+10]]; m = dict(close=1000, coinbase=line(100), sources=dict(a=line(101), b=line(102), c=line(103), d=line(154))); mean, mid, _ = view.average(m, 110); assert mean[0] == [100, 112.0] and mean[-1] == [110, 122.0] and mid[-1][1] == 112
