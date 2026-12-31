@@ -3,6 +3,7 @@
 It's a small model that runs on this Mac. It starts from what 17,000 past markets taught it (study/ai_teach.py) and learns again after every market that finishes.
 Every suggestion and every indicator is written down before the result is known: data/ai_log.csv and data/ai_indicators.csv."""
 import csv, datetime as dt, json, math, threading, time, numpy as np
+from statistics import NormalDist
 from . import feeds, ledger
 from .strategy import ROOT, fee
 MODEL, LOG, SIGNS, WAITING, PAGE = ROOT/"bot"/"ai_model.json", ROOT/"data"/"ai_log.csv", ROOT/"data"/"ai_indicators.csv", ROOT/"data"/"ai_waiting.json", ROOT/"vault"/"AI suggestions.md"
@@ -53,6 +54,11 @@ def spread_out(f, names, left):
     for k in names: v = f[k]; out += [v, v*t]+([v*abs(v)/3] if k in ("zz", "q") else [])
     return out
 
+def ahead(price, target, p, wide):
+    """Where the AI thinks the line ends, and the range it should land in about 8 times in 10. On 2,691 past looks 85% did (study/heading_line.py).
+    It starts from the price now and leans at most a quarter of a normal move towards the AI's side. Leaning further, or carrying the trend on, missed by more."""
+    end = target+wide*NormalDist().inv_cdf(max(.005, min(.995, p))); end = max(price-.25*wide, min(price+.25*wide, end)); return dict(price=round(price, 2), end=round(end, 2), low=round(end-1.2816*wide, 2), high=round(end+1.2816*wide, 2))
+
 def chance(x, w): return 1/(1+math.exp(-max(-30, min(30, float(np.dot(x, w))))))
 
 # ---- learning
@@ -101,7 +107,7 @@ def suggest(m, b, now):
     mid = kalshi_mid(b); f = mid and measure(m, mid, now)
     if not f: return dict(at=now, problem="Kalshi's prices are too far apart to judge" if mid is None else "Collecting prices"), None
     z = mind(); x, own = spread_out(f, FULL, f["left"]), spread_out(f, OWN, f["left"]); start, learned = chance(x, z["start"]["full"]), chance(x, z["full"]); p = learned if z["use"] == "learned" else start; side = "up" if p >= .5 else "down"; sure = max(p, 1-p); cost = b[side][0][0] if b[side] else None
-    return dict(at=now, problem="", up=round(p, 4), side=side, sure=round(sure, 4), call=side if sure >= .5+CLOSE else "", kalshi=round(mid, 4), own=round(chance(own, z["own"]), 4), cost=cost, fee=fee(cost) if cost else 0, worth=round(100*(sure-cost-fee(cost)), 2) if cost else None, readings=readings(m, f, mid)), \
+    return dict(at=now, problem="", up=round(p, 4), side=side, sure=round(sure, 4), call=side if sure >= .5+CLOSE else "", kalshi=round(mid, 4), own=round(chance(own, z["own"]), 4), cost=cost, fee=fee(cost) if cost else 0, worth=round(100*(sure-cost-fee(cost)), 2) if cost else None, ahead=ahead(heading(f["price"], m["middle"], f["left"], m["close"]), m["target"], p, sd(m["move"], f["left"])), readings=readings(m, f, mid)), \
         dict(f, start=start, learned=learned, own=chance(own, z["own"]), chance=p, used=z["use"], mid=mid)
 
 def shown(m, f, was):

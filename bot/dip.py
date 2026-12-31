@@ -27,7 +27,7 @@ def behind(ticker, side):
     """How many dollars the exchanges' average has moved past Kalshi's own line, towards the pick. Only noted down, so Sam's idea about the slow line can be checked later."""
     from . import view
     m = view._live.get("market") or {}
-    return round((m["average"][-1][1]-m["kalshi"][-1][1])*(1 if side == "up" else -1), 2) if m.get("ticker") == ticker and m.get("average") and m.get("kalshi") else ""
+    return round((m["average_all"][-1][1]-m["kalshi"][-1][1])*(1 if side == "up" else -1), 2) if m.get("ticker") == ticker and m.get("average_all") and m.get("kalshi") else ""
 
 def look(cfg, mk, pick):
     """One look at the live market. Returns ("pick", a new row), ("buy", what to add to the row), ("wait", its cost now) or None."""

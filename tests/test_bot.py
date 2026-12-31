@@ -390,11 +390,19 @@ def test_minute_prices_are_asked_for_fresh(monkeypatch):
     """Coinbase repeats an old answer for 5 minutes unless each minute's question is a new one, and the Solo bot can't look without the latest minute."""
     from bot import feeds; asked = []; clock = [1200.0]; monkeypatch.setattr(feeds.time, "time", lambda: clock[0]); monkeypatch.setattr(feeds, "_get", lambda url, **p: asked.append(p) or [[1140, 0, 0, 0, 50, 1], [1080, 0, 0, 0, 49, 1]])
     assert feeds.minutes() == [[1140, 49, 1], [1200, 50, 1]]; clock[0] = 1259; feeds.minutes(); clock[0] = 1260; feeds.minutes(); assert asked[0] == asked[1] != asked[2] and asked[0]["end"] == 1260 and (asked[0]["end"]-asked[0]["start"])/60 < 300
+def test_a_far_off_exchange_stays_out_of_the_shown_average():
+    from bot import view
+    L = lambda v: [[100, v], [110, v]]; m = dict(close=1000, coinbase=L(50000), sources=dict(a=L(50010), b=L(50020), c=L(49990), d=L(50000), e=L(50040), gemini=L(49700)))
+    whole, mid, shown = view.average(m, 110); assert whole[-1][1] == 49965.71 and mid[-1][1] == 50000 and shown[-1][1] == 50010 and len(whole) == len(shown)
+def test_where_the_line_may_end():
+    from bot import ai
+    a = ai.ahead(50100, 50000, .7, 100); assert a["end"] == 50075 and a["low"] < a["price"] < a["high"] and round(a["high"]-a["low"]) == 256      # it never leans more than a quarter of a normal move
+    assert ai.ahead(50000, 50000, .55, 100)["end"] == 50012.57 and ai.ahead(50000, 50000, 1, 100)["end"] == 50025 and ai.ahead(50000, 50000, .5, 0)["low"] == 50000
 def test_average_of_the_exchanges():
     from bot import view
-    line = lambda v: [[100, v], [110, v+10]]; m = dict(close=1000, coinbase=line(100), sources=dict(a=line(101), b=line(102), c=line(103), d=line(154))); mean, mid = view.average(m, 110); assert mean[0] == [100, 112.0] and mean[-1] == [110, 122.0] and mid[-1][1] == 112
+    line = lambda v: [[100, v], [110, v+10]]; m = dict(close=1000, coinbase=line(100), sources=dict(a=line(101), b=line(102), c=line(103), d=line(154))); mean, mid, _ = view.average(m, 110); assert mean[0] == [100, 112.0] and mean[-1] == [110, 122.0] and mid[-1][1] == 112
     assert [105, 117.0] in view.average(m, 105)[0] and view.average(m, 130)[0][-1][0] <= 110+25+2 and view.average(m, 300)[0][-1][0] < 140      # an old price stops counting
-    m["sources"].pop("a"); assert view.average(m, 110) == ([], [])
+    m["sources"].pop("a"); assert view.average(m, 110) == ([], [], [])
 def test_waits_when_told_to():
     from bot import feeds; import requests
     r = requests.Response(); r.status_code = 429; r.headers["Retry-After"] = "487"; assert feeds.told_to_wait(requests.HTTPError(response=r)) == 487 and feeds.told_to_wait(ValueError()) == 0; r.status_code = 500; assert feeds.told_to_wait(requests.HTTPError(response=r)) == 0

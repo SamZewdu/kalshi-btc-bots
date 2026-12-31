@@ -243,9 +243,11 @@ def add_poly(m):
     if p and (not line or p[0] > line[-1][0]): line = line+[p]
     m["poly"] = line
 
+FAR = .002      # 0.2% of the price, about $100
 def average(m, now):
-    """The exchanges behind Kalshi's price, put together every 2 seconds. -> (their average, the middle one of them), each [[time, price]]. Needs at least 5 of the 7."""
-    lines = [L for L in (m["coinbase"], *m["sources"].values()) if L]; keys = [[p[0] for p in L] for L in lines]; mean, middle = [], []
+    """The exchanges behind Kalshi's price, put together every 2 seconds. -> (their average, the middle one of them, the average to show), each [[time, price]]. Needs at least 5 of the 7.
+    The one to show leaves out an exchange that is far from the middle: on 31 Dec Gemini was about $300 off. The plain one is only for the Dip bot's notes."""
+    lines = [L for L in (m["coinbase"], *m["sources"].values()) if L]; keys = [[p[0] for p in L] for L in lines]; mean, middle, shown = [], [], []
     def at(L, K, t):
         i = bisect.bisect_right(K, t)-1
         if i < 0: return None
@@ -254,8 +256,8 @@ def average(m, now):
     start = math.ceil(m["close"]-900)
     for t in [*range(start, int(now), 2), now]:
         v = [p for L, K in zip(lines, keys) if (p := at(L, K, t)) is not None]
-        if len(v) >= 5: mean.append([round(t, 1), round(sum(v)/len(v), 2)]); middle.append([round(t, 1), round(statistics.median(v), 2)])
-    return mean, middle
+        if len(v) >= 5: mid = statistics.median(v); near = [p for p in v if abs(p-mid) <= FAR*mid] or [mid]; mean.append([round(t, 1), round(sum(v)/len(v), 2)]); middle.append([round(t, 1), round(mid, 2)]); shown.append([round(t, 1), round(sum(near)/len(near), 2)])
+    return mean, middle, shown
 
 def new_market(o):
     m = dict(ticker=o["ticker"], target=o["target"], close=o["close_ts"], path=[], coinbase=[], kalshi=[], kalshi_trouble="", sources={k: [] for k in feeds.SOURCES}, sources_off={}, up=None, down=None, move=0, move_at=0, trouble="",
@@ -295,7 +297,7 @@ def follow():
                 if now-m["move_at"] > 60: m["minutes"] = feeds.minutes(); m["move"] = feeds.usual_move(m["minutes"]); m["move_at"] = now
                 b = feeds.book(m["ticker"]); now = time.time(); cfg = load_config()
                 m["up"], m["down"] = (b[s][0][0] if b[s] else None for s in ("up", "down")); m["odds"] = m["odds"]+[[round(now, 1), m["up"], m["down"]]]
-                m["average"], m["middle"] = average(m, now)
+                whole, m["middle"], m["average"] = average(m, now); m["average_all"] = whole[-1:]
                 try: new, m["tape_id"] = feeds.trades(m["tape_id"]); m["tape"] = [x for x in m["tape"]+new if x[0] > now-120]
                 except Exception: pass      # the AI does without it for a moment
                 try: ai.watch(m, b, now)
