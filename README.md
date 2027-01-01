@@ -30,7 +30,7 @@ macOS blocks `Start.command` the first time, because it came from the internet. 
 
 Let them run for a while before using real money. The Bots tab shows how each bot is doing. Click one to see its rules in plain words.
 
-**What you'll see:** the main view fits one screen: Bitcoin against the target, what your rules say to do, and the AI suggestion. Click a thin line on the graph to see whose price it is. Three buttons add lines for learning to read a chart: the past hour's high and low, the 9 and 21 minute averages, and VWAP. No bot uses them. Every other number is in the Data tab.
+**What you'll see:** the main view fits one screen: Bitcoin against the target, what your rules say to do, and the AI suggestion. Click a thin line on the graph to see whose price it is. Four buttons add lines for learning to read a chart: the past hour's high and low, the 9 and 21 minute averages, VWAP, and ceilings and floors (recent highs and lows where the price turned). No bot uses them. Every other number is in the Data tab.
 
 On paper, each bot has its own account. It starts with $10, bets 10% of what it has, and is topped back up to $10 when it falls below. Top-ups aren't counted as profit. Green arrows are bets that won and red ones lost. Four bots that did badly for us are hidden but still run, and a button shows them. The Polymarket bot makes the Main bot's bets at Polymarket's prices, on paper only, so you can compare the two sites. The amounts and the hidden bots are settings in `config.yaml`.
 

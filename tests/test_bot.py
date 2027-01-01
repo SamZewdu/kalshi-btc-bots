@@ -419,8 +419,16 @@ def test_trend_lines():
 def test_trend_candles(monkeypatch):
     from bot import trend; asked = []; now = 1.8e9//86400*86400+70000.5; monkeypatch.setattr(trend, "_rows", {})
     def get(url, granularity, start, end): asked.append((start, end)); return [[t, 1, 3, 2, 2, 5] for t in range(int(start)//60*60, int(end)+1, 60) if t <= now][::-1]
-    monkeypatch.setattr(trend.feeds, "_get", get); trend.load(now); assert min(trend._rows) == trend.day(now) and max(trend._rows) == now//60*60 and len(trend._rows) == int(70000//60)+1 and all(b-a <= 300*60 for a, b in asked)
-    asked.clear(); now += 60; trend.load(now); assert len(asked) == 1 and max(trend._rows) == now//60*60; now = trend.day(now)+86400+30; trend.load(now); assert min(trend._rows) == int((now-trend.KEEP)//60*60)      # just after midnight it still has the hour before
+    monkeypatch.setattr(trend.feeds, "_get", get); trend.load(now); assert min(trend._rows) == int((now-86400)//60*60) and max(trend._rows) == now//60*60 and len(trend._rows) == 1441 and all(b-a <= 300*60 for a, b in asked)
+    asked.clear(); now += 60; trend.load(now); assert len(asked) == 1 and max(trend._rows) == now//60*60; now = trend.day(now)+86400+30; trend.load(now); assert min(trend._rows) == int((now-86400)//60*60) and len(trend._rows) == 1441      # just after midnight it still has the day before
+def test_ceilings_and_floors():
+    from bot import trend
+    def see(closes): return trend.levels([(60*i, c-1, c+1, c, 1) for i, c in enumerate(closes)])
+    up, dn = [100+i for i in range(12)], [110-i for i in range(1, 11)]; assert see(up+dn[:9]) == ([], []) and see(up+dn) == ([[660, 112]], [])      # it needs 10 minutes after the turn
+    hill = up+dn; assert see(hill+[101+i for i in range(12)])[1] == [[1260, 99]] and see(hill+[112]) == ([[660, 112]], []) and see(hill+[112.5]) == ([], [])      # a close at the line keeps it, one past it doesn't
+    spike = [(60*i, c-1, c+1, c, 1) for i, c in enumerate(hill)]+[(60*22, 99, 120, 101, 1)]; assert trend.levels(spike)[0] == [[660, 112]]      # a wick past it isn't a close
+    many = [v for k in range(5) for v in [200-3*k-abs(i-12) for i in range(24)]]; a = see(many)[0]; assert len(a) == 3 and [p for _, p in a] == [195, 192, 189] and a == sorted(a)      # only the newest three
+    flat = see([100]*40); assert flat == ([], []) and see([]) == ([], [])
 def test_watching_for_a_sale():
     import json
     from bot import stops
