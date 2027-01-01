@@ -2,7 +2,7 @@
 It can change how eager each pretend bot is, and connect and switch real bets (bot/real_money.py). Only this computer and the owner's own devices can do that.
 Other devices on the same Wi-Fi can look, if other_devices is on in config.yaml."""
 import bisect, copy, datetime as dt, gzip, http.server, ipaddress, json, math, re, socket, statistics, threading, time, urllib.parse, webbrowser, zoneinfo
-from . import accounts, ai, coach, eager, ev, every as every_bot, feeds, gold, guide, ledger, polymain, polymarket, predict, real_money, solo, solofilter, stops, winners
+from . import accounts, ai, coach, eager, ev, every as every_bot, feeds, gold, guide, ledger, polymain, polymarket, predict, real_money, solo, solofilter, stops, trend, winners
 from .ev_wide import since, wide
 from .favorite import favorite
 from .chance import blocked, weights
@@ -330,7 +330,7 @@ def state():
     if m and stops.sells(c):
         held = next((t for t in ledger.read()[::-1] if t["ticker"] == m["ticker"]), None); p = m["coinbase"][-1] if m["coinbase"] else (0, None)
         selling = held and stops.watching(held, next((r for r in ledger.read(stops.CSV)[::-1] if r["ticker"] == m["ticker"]), None), m.get("move"), p[1], p[0], time.time(), m["close"])
-    return dict(now=time.time(), selling=selling, n=_count[0], gold=shiny, stops=dict(stops.summary(), sells=stops.sells(c) and stops.SELL) if stops.on(c) else None, running=on, seen=seen, stopped=stopped(), market=m and {k: v for k, v in m.items() if k not in ("poly_asked", "minutes", "mids", "tape", "ai_was")}, exchanges=[["coinbase", "Coinbase"]]+[[k, x[0]] for k, x in feeds.SOURCES.items()], signals={**(_live.get("signals") or {}), **(dict(gold=seen_gold) if seen_gold else {}), **(dict(every=x) if m and (x := every_bot.known(m["ticker"], time.time(), every_bot.settings(c), "The STOP file is on" if stopped() else None)) else {})}, problem=_live.get("problem"), accounts=accounts.settings(c), bots=names, bets=every)
+    return dict(now=time.time(), selling=selling, trend=trend.known(m, time.time()), n=_count[0], gold=shiny, stops=dict(stops.summary(), sells=stops.sells(c) and stops.SELL) if stops.on(c) else None, running=on, seen=seen, stopped=stopped(), market=m and {k: v for k, v in m.items() if k not in ("poly_asked", "minutes", "mids", "tape", "ai_was")}, exchanges=[["coinbase", "Coinbase"]]+[[k, x[0]] for k, x in feeds.SOURCES.items()], signals={**(_live.get("signals") or {}), **(dict(gold=seen_gold) if seen_gold else {}), **(dict(every=x) if m and (x := every_bot.known(m["ticker"], time.time(), every_bot.settings(c), "The STOP file is on" if stopped() else None)) else {})}, problem=_live.get("problem"), accounts=accounts.settings(c), bots=names, bets=every)
 
 def sharing():
     try: return bool((load_config().get("other_devices") or {}).get("can_look"))
@@ -408,7 +408,7 @@ def let_others_look(port=PORT):
 def serve(port=PORT):
     s = Server(("127.0.0.1", port), Handler); threading.Thread(target=follow, daemon=True).start()
     for k in feeds.SOURCES: threading.Thread(target=track_source, args=(k,), daemon=True).start()
-    threading.Thread(target=track_poly, daemon=True).start(); polymarket.start()
+    threading.Thread(target=track_poly, daemon=True).start(); polymarket.start(); trend.start(lambda: _asked[0])
     threading.Thread(target=let_others_look, daemon=True).start(); ai.start(); return s
 
 def start():
