@@ -40,7 +40,7 @@ real_money:                 # REAL bets on your own Kalshi account, copying the 
   max_loss_per_day: 25      # no new real bet if losing it could take the day's loss past this. Open bets count as lost
   # max_loss_total: 25      # the same, but over all days together. Remove the # in front to use it
   max_worse_cents: 1        # pays at most this much more per contract than the bot saw. Otherwise it buys less, or nothing
-  sell_early: true          # when the Main bot sells early, sell the real copy of that bet too. false = real bets always hold to the end
+  sell_early: true          # when the bot your real bets copy sells early, sell the real copy of that bet too. false = real bets always hold to the end
   sell_worse_cents: 5       # sells for at most this much less per contract than the bot saw. Otherwise it holds to the end
   most_eager: Normal        # no real bets while that bot's slider is more eager than this
   # most_eager_main: Very eager    # the same, for the Main bot only. Remove the # in front and real bets follow it at any setting
@@ -88,14 +88,10 @@ filter_bot:                 # the Solo bot's rule, but a model has to agree each
 ev_bot:                     # the Positive EV bot: offers a little under the fair price and waits for someone to sell to it. Locked in bot/ev.py so its test stays fair
   enabled: true             # results are on the "Positive EV bot" page in Obsidian. false turns it off
   dollars_per_trade: 5      # for each offer. It has one on Up and one on Down, so at most twice this in a market
-  cash_out: 1.205           # sells as soon as that gives back this many times what it paid, after Kalshi's fee. false = never
-  sell_early: 0.5           # sells when a buyer offers this part of what it paid or less: 0.5 is half. false = never
 
 ev_wide_bot:                # the same bot, but it offers at least 2.5 cents under the fair price in place of 0.5, to see which distance works better. Locked in bot/ev_wide.py
   enabled: true             # results are on the "Wide EV bot" page in Obsidian. false turns it off
   dollars_per_trade: 5      # for each offer, the same as ev_bot
-  cash_out: 1.205           # the same two selling levels as ev_bot
-  sell_early: 0.5
 
 favorite_bot:               # waits with an offer at the best buying price on a side at 70 to 90 cents, in place of buying at once. Locked in bot/favorite.py so its test stays fair. Real bets can't follow it
   enabled: true             # results are on the "Favorite bot" page in Obsidian. false turns it off
@@ -119,6 +115,7 @@ polymarket_bot:             # makes the Main bot's bets on Polymarket US, at the
   dollars_per_trade: 10
   fee_rate: 0.0695          # what Polymarket charges bots: this x price x (1 - price) a contract. Tapping in its app costs 0.11
 
+# Every bot also has two selling switches, cash out and sell early. Those are on its card at http://localhost:8777, not in this file
 sell_early:                 # sell when Bitcoin is on course to cross the target within a minute, going by its speed over the past 3 minutes
   main_bot: true            # false = the Main bot holds to the end. Real bets that copy the Main bot sell when it sells
 

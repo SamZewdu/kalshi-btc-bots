@@ -12,7 +12,7 @@ Everything about the account lives in ~/.kalshi-bots, outside the project, so no
     move.json     whether money in other parts of the account is moved to the part crypto bets use. Missing means no
     bets.csv      every real bet, written down BEFORE it is sent
 An order is sent once and never again. If the answer gets lost, watch() asks Kalshi what happened.
-It sells in one case only: the Main bot sold its bet early, and this is the real copy of that bet. It sells at most what it bought itself, never the owner's own contracts, and it never buys back in.
+It sells in one case only: the bot it copies sold its bet early, and this is the real copy of that bet. It sells at most what it bought itself, never the owner's own contracts, and it never buys back in.
 It moves money in one case only: the owner switched that on, and the money goes from another part of their own Kalshi account to the part crypto bets use. Never out of the account, and never the other way."""
 import base64, contextlib, csv, datetime as dt, fcntl, json, os, sys, threading, time, uuid
 from decimal import Decimal, ROUND_DOWN, ROUND_FLOOR
@@ -360,7 +360,7 @@ def _sold(r, order_id, got):
     return dict(sell="filled" if got else "nothing", sell_order=order_id, sold=got or "", sell_why="" if got >= float(r["contracts"])-.005 else "only a part was sold" if got else "nobody was buying near that price any more")
 
 def sell(bot, t, price):
-    """The Main bot calls this right after it sold its own bet early. Like follow(), it returns at once and can't disturb the bot."""
+    """A bot calls this right after it sold its own bet early. Like follow(), it returns at once and can't disturb the bot."""
     def go(ticker=t["ticker"], at=time.time()):
         try: sell_copy(bot, ticker, price, at)
         except Exception as e: _now["trouble"] = f"A bet wasn't sold early: {e}"; print(f"  real bets: {type(e).__name__}: {e}", flush=True)

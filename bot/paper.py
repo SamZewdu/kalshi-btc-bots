@@ -1,6 +1,6 @@
 """Watch the live market and record pretend trades at prices that were really on offer. Places no orders itself. If the owner switched real bets on, bot/real_money.py copies the bets of the bot the owner chose."""
 import datetime as dt, fcntl, time
-from . import eager, feeds, ledger, real_money, stops
+from . import eager, feeds, ledger, real_money, selling, stops
 from .strategy import ROOT, load_config, decide, fee, moves, needed, stopped
 
 def only_one(path=ROOT/"data"/"running.lock"):
@@ -94,6 +94,7 @@ def run(minutes=None):
                # offers a little under the fair price and waits, off unless ev_bot is enabled in config.yaml
     from . import winners; winners.start()  # buys what Polymarket's steadiest winners hold, off unless winners_bot is enabled in config.yaml
     from . import polymain; polymain.start()  # makes the Main bot's bets on Polymarket, off unless polymarket_bot is enabled in config.yaml
+    selling.start()                         # the cash out and sell early switches, for the bots that don't sell in their own loop
     from . import coach; coach.start()    # once a day it compares the bots' settings on new markets, off unless evidence_check is enabled in config.yaml
     real_money.start()                      # checks on real bets, if the owner connected a Kalshi account
     from . import view; view.start()        # the live page at http://localhost:8777
@@ -105,7 +106,7 @@ def run(minutes=None):
                 if str(e) != bad: bad = str(e); print(f"config.yaml has a problem, keeping the old settings: {e}", flush=True)
             use = eager.rules(cfg, "main")
             if time.time() - last > 20: settle_open(rows); last = time.time()
-            sale = stops.sale(cfg, rows[-1]) if rows else None
+            sale = (stops.sale(cfg, rows[-1]) or selling.main_sale(rows[-1])) if rows else None
             if sale: ledger.sell(rows[-1], sale); ledger.write(rows); real_money.sell("main", rows[-1], sale["price"]); ledger.note(rows[-1]); ledger.scoreboard(rows); print(f"  PRETEND SALE {rows[-1]['ticker']} at {sale['price']} with {sale['left']:.1f} minutes left ${sale['pnl']:+.2f}", flush=True)      # a real copy of this bet is sold too
             if mk is None or time.time() >= mk["close_ts"]:
                 if mk and not any(t["ticker"] == mk["ticker"] for t in rows):

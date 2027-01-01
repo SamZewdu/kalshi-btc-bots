@@ -6,7 +6,7 @@ import datetime as dt, importlib.util, math
 from . import ev
 from .strategy import ROOT, load_config
 _spec = importlib.util.spec_from_file_location("bot._favorite", ev.__file__); favorite = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(favorite)
-favorite.KEY, favorite.TITLE, favorite.CSV, favorite.PAGE = "favorite_bot", "Favorite bot", ROOT/"data"/"favorite_trades.csv", ROOT/"vault"/"Favorite bot.md"
+favorite.BOT, favorite.KEY, favorite.TITLE, favorite.CSV, favorite.PAGE = "favorite", "favorite_bot", "Favorite bot", ROOT/"data"/"favorite_trades.csv", ROOT/"vault"/"Favorite bot.md"
 favorite.DEFAULTS = {**ev.DEFAULTS, "dollars_per_trade": 10}
 favorite.RULE = RULE = dict(first=14, last=2, low=.70, high=.90, move=.02, jump=1000, over=10, wait=0)      # minutes left; the favorite's price; it makes a new offer once the best price is this far away; it doesn't stop for jumps, because the rule it copies doesn't
 favorite.CHOICES = [dict(name="Normal", does="Its settings are locked, so every bet tests the same rule.", past="On past markets this made between +0.1¢ and +1.7¢ a contract, depending on how often an offer gets filled.")]

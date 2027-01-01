@@ -886,7 +886,7 @@ def test_ev_fair_price_and_offers(tmp_path, monkeypatch):
     step(0); assert not d.offers      # it hasn't seen enough of Bitcoin yet
     step(6); assert {k: (f["price"], f["queue"]) for k, f in d.offers.items()} == {"up": (.60, 100), "down": (.39, 100)} and d.offers["up"]["want"] == 8.33
 def test_ev_waits_its_turn_and_notes_the_price_later(tmp_path, monkeypatch):
-    ev, d, rows, step, b = ev_world(tmp_path, monkeypatch); step(0); step(6); step(8, trades=[(6.2, "up", .60, 500), (7, "up", .60, 100), (7, "down", .40, 900)]); assert not rows      # too early for ours, then only the line ahead, then a better price than our Down offer
+    from bot import selling; selling.save("ev", selling.START["cash"], selling.START["early"]); ev, d, rows, step, b = ev_world(tmp_path, monkeypatch); step(0); step(6); step(8, trades=[(6.2, "up", .60, 500), (7, "up", .60, 100), (7, "down", .40, 900)]); assert not rows      # too early for ours, then only the line ahead, then a better price than our Down offer
     assert step(10, trades=[(9, "up", .60, 3)])[0]["contracts"] == 3 and len(rows) == 1 and rows[0]["cost"] == .60; step(12, trades=[(11, "up", .60, 50)]); assert rows[0]["contracts"] == 8.33 and "up" not in d.offers and len(rows) == 1
     for s in range(14, 72, 2): step(s, book=b(.55, .56))
     assert rows[0]["later"] == .555 and "up" not in d.offers      # one bet per side
@@ -934,42 +934,84 @@ def test_main_sells_when_about_to_cross(tmp_path, monkeypatch):
     ledger.sell(t, x); assert t["result"] == "sold" and t["pnl"] == pytest.approx(10*(.5-.0175-.75)-.1313, abs=.01) and ledger.waiting(t) and stops.sale(yes, t) is None and stops.settle([r], [t]) is False
     monkeypatch.setattr(paper.feeds, "result", lambda k: ("yes", "105")); paper.settle_open([t]); assert t["result"] == "sold" and t["would"] == "won" and t["hold_pnl"] == 2.37 and t["pnl"] < 0 and not ledger.waiting(t) and ledger.right(t)
     assert stops.settle([r], [t]) and r["result"] == "won" and r["hold_pnl"] == 2.37 and "sold 1 bets early" in (tmp_path/"v"/"Scoreboard.md").read_text(); back = ledger.read()[0]; assert back["would"] == "won" and view.bet("main", back, .75, 10, back["pnl"], .13)["sold"] == .5
-def test_real_bets_sell_only_when_main_does():
+def test_real_bets_sell_only_when_their_bot_does():
     import inspect; from bot import real_money, stops
     code = {f.name: f.read_text() for f in (real_money.ROOT/"bot").glob("*.py")}; run = inspect.getsource(paper.run)
-    assert [n for n, c in code.items() if "real_money.sell" in c.replace("real_money.sells", "")] == ["paper.py"] and run.count("real_money.sell(") == 1 and run.index("ledger.sell(") < run.index("real_money.sell(") and run.count("real_money.follow(") == 1
+    assert sorted(n for n, c in code.items() if "real_money.sell" in c.replace("real_money.sells", "")) == ["paper.py", "selling.py"] and code["selling.py"].count("real_money.sell(") == 1 and run.count("real_money.sell(") == 1 and run.index("ledger.sell(") < run.index("real_money.sell(") and run.count("real_money.follow(") == 1
     assert code["real_money.py"].count("_s.post(") == 2 and code["real_money.py"].count("_transfer(") == 2 and code["real_money.py"].count("_send(") == 3 and "import real_money" not in code["stops.py"] and "real_money.s" not in code["stops.py"]
 def test_guide_says_when_main_sells():
     from bot import guide; c = load_config(); said = lambda on: guide.rules("main", {**c, "sell_early": dict(main_bot=on)})["steps"][-1][1]
     assert "it sells" in said(True) and "never sells early" in said(False)
-SELLS = dict(cash_out=1.205, sell_early=.5)
-def test_ev_selling_levels():
-    from bot import ev; net = lambda p: p-fee(p)
-    assert ev.cash_at(.5, 1.205) == .62 and all(net(ev.cash_at(c/100, 1.205)) >= 1.205*c/100 and net(ev.cash_at(c/100, 1.205)-.01) < 1.205*c/100 for c in range(10, 82))
-    assert ev.cash_at(.85, 1.205) == .99 and all(net(ev.cash_at(c/100, 1.205)) > c/100 for c in range(10, 91)) and net(ev.cash_at(.5, .2)) >= .5      # out of reach: 99 cents, and never at a loss
-    b = lambda bid, n=100: dict(up=[(.99, 5)], down=[(round(1-bid, 4), n)]); r = dict(side="up", cost=.5, contracts=10, exit="1.205/0.5")
-    assert [ev.sale(r, b(p), SELLS) for p in (.61, .62, .26, .25, .1)] == [None, pytest.approx(.62), None, pytest.approx(.25), pytest.approx(.1)]
-    assert ev.sale(r, b(.62, 9), SELLS) is None and ev.sale(r, dict(up=[], down=[]), SELLS) is None and ev.sale({**r, "exit": ""}, b(.7), SELLS) is None      # not enough buyers, none at all, and a bet from before it could sell
-    assert ev.sale(r, b(.9), dict(sell_early=.5)) is None and ev.sale(r, b(.1), dict(cash_out=1.205)) is None and ev.sale({**r, "side": "down"}, dict(up=[(.38, 50)], down=[]), SELLS) == pytest.approx(.62)
-    assert ev.exits(ev.settings({})) == "" and ev.levels({}) == "It holds every bet to the end." and "62¢" in ev.levels(SELLS) and "50%" in ev.levels(SELLS)
+BOTH = dict(cash=dict(on=True, at=1.205), early=dict(on=True, at=.5))
+def bids(p, n=100): return dict(up=[(.99, 5)], down=[(round(1-p, 4), n)])
+def test_selling_levels():
+    from bot import selling as s; net = lambda p: p-fee(p); only = lambda k, at=None: {**s.START, k: dict(on=True, at=at or BOTH[k]["at"])}
+    assert s.cash_at(.5, 1.205) == .62 and all(net(s.cash_at(c/100, 1.205)) >= 1.205*c/100 and net(s.cash_at(c/100, 1.205)-.01) < 1.205*c/100 for c in range(10, 82))
+    assert s.cash_at(.85, 1.205) == .99 and s.cash_at(.97, 1.205) == .99 and s.cash_at(.994, 1.205) is None and s.cash_at(.6, 3) == .99      # out of reach: 99 cents, and never at a loss
+    r = dict(side="up", cost=.5, contracts=10, result="", fee=0); go = lambda p, v=BOTH, r=r, left=5, n=100: (s.sale(r, bids(p, n), v, left) or {}).get("why")
+    assert [go(p) for p in (.61, .62, .26, .25, .1)] == [None, "cash", None, "early", "early"] and go(.62, n=9) is None and go(.9, left=.05) is None and go(.9, r={**r, "result": "won"}) is None
+    assert go(.9, only("early")) is None and go(.1, only("cash")) is None and go(.9, s.START) is None and go(.3, only("early", .6)) == "early" and go(.55, only("cash", 1.05)) == "cash"
+    assert go(.62, r={**r, "fee": .175}) is None and go(.64, r={**r, "fee": .175}) == "cash" and s.sale({**r, "side": "down"}, dict(up=[(.38, 50)], down=[]), BOTH, 5)["price"] == .62      # the fee it paid to buy counts too
+    assert s.sale(r, dict(up=[], down=[]), BOTH, 5) is None and s.sale({**r, "fee": .175}, bids(.25), BOTH, 5)["pnl"] == pytest.approx(10*(.25-fee(.25)-.5)-.175, abs=.01)
+def test_selling_switches_are_saved_and_checked():
+    from bot import selling as s, view; off = s.START
+    assert all(s.level(k) == (dict(cash=off["cash"], early=dict(on=True, at=.5)) if k in ("ev", "wide") else off) for k, *_ in view.BOTS) and {*s.OWN} | {*s.books()} == {k for k, *_ in view.BOTS}
+    s.save("solo", BOTH["cash"], dict(on=False, at=.4)); assert s.level("solo") == dict(cash=BOTH["cash"], early=dict(on=False, at=.4)) and s.word(s.level("solo")) == "1.205/0" and s.level("main") == off
+    for bot, c, e in (("nobody", BOTH["cash"], BOTH["early"]), ("solo", dict(on=True, at=1), BOTH["early"]), ("solo", dict(on=1, at=1.2), BOTH["early"]), ("solo", BOTH["cash"], dict(on=True, at=1)), ("solo", BOTH["cash"], dict(on=True, at=float("nan"))), ("solo", BOTH["cash"], None), ("solo", dict(on=True, at=True), BOTH["early"])):
+        with pytest.raises(ValueError): s.save(bot, c, e)
+    for bad in ("[1]", "{", '{"solo": 3}', '{"solo": {"cash": {"on": true, "at": "2"}}}'): s.FILE.write_text(bad); assert s.level("solo") == off and s.level("ev")["early"]["on"]
+def test_selling_keeps_the_records_and_shows_the_sale(monkeypatch, tmp_path):
+    from bot import selling as s, solo, view; T = view.close_of("KXBTC15M-26DEC291745-45")-300; monkeypatch.setattr(solo, "CSV", tmp_path/"solo.csv")
+    r = dict(ticker="KXBTC15M-26DEC291745-45", entered="2026-12-29T15:35:00-07:00", side="up", cost="0.75", contracts="10", fee="0.1313", result="", pnl="", gap="60", minutes_left="9"); R = [r]; read = dict(solo=lambda: R); asked = []; book = lambda p: lambda t: asked.append(t) or bids(p)
+    assert s.look(T, read, book(.3)) == [] and not asked      # both switches off: it doesn't even ask
+    s.save("solo", BOTH["cash"], BOTH["early"]); assert s.look(T, read, book(.5)) == [] and asked; x = s.look(T, read, book(.37)); assert len(x) == 1 and x[0]["why"] == "early" and x[0]["pnl"] == pytest.approx(10*(.37-fee(.37)-.75)-.1313, abs=.01)
+    assert s.look(T, read, book(.2)) == [] and len(ledger.read(s.CSV)) == 1 and s.look(T+400, read, book(.2)) == [] and r["result"] == ""      # once, and its own record stays open
+    y = s.apply("solo", R, s.sold())[0]; assert y["result"] == "sold" and y["would"] == "" and y["sold_why"] == "early" and s.apply("gold", R, s.sold())[0]["result"] == ""
+    R[0] = {**r, "result": "won", "pnl": "2.37"}; y = s.apply("solo", R, s.sold())[0]; b = view.bet("solo", y, .75, 10, y["pnl"], .13); assert b["result"] == "sold" and b["would"] == "won" and b["held"] == 2.37 and b["pnl"] < 0 and b["sold"] == .37
+    z = s.apply("solo", [{**R[0], "contracts": "20", "pnl": "4.74"}], s.sold())[0]; assert z["pnl"] == pytest.approx(x[0]["pnl"]+2.37, abs=.01)      # the half bought after the sale held
+    s.page([dict(b, bot="solo")]); assert "| Solo bot | 1.205x (on) | 50% (on) | 1 |" in s.PAGE.read_text()
+def test_selling_works_for_every_bot_kept_here(monkeypatch, tmp_path):
+    from bot import chance, dip, every, gold, limit, predict, selling as s, side, solo, solofilter, view, winners; from bot.favorite import favorite
+    import csv; mods = dict(chance=(chance, "TRADES"), dip=(dip, "CSV"), solo=(solo, "CSV"), filter=(solofilter, "CSV"), predict=(predict, "CSV"), every=(every, "CSV"), gold=(gold, "CSV"), winners=(winners, "CSV"), favorite=(favorite, "CSV"), limit=(limit, "CSV"), coinbase=(side, "CSV"))
+    tick = "KXBTC15M-26DEC291745-45"; base = dict(ticker=tick, entered="2026-12-29T15:35:00-07:00", signal_at="2026-12-29T15:35:00-07:00", side="up", cost=.5, limit_price=.5, contracts=10, filled=10, limit_contracts=10, seconds_to_fill=5, fee=0, gap=1, minutes_left=9)
+    for k, (m, a) in mods.items():
+        p = tmp_path/f"{k}.csv"; monkeypatch.setattr(m, a, p); rows = [dict(base, test=t) for t in ("today", "coinbase", "late98", "middle")] if k == "coinbase" else [base]
+        with open(p, "w", newline="") as f: w = csv.DictWriter(f, m.COLS, extrasaction="ignore"); w.writeheader(); w.writerows(rows)
+    for k in s.books(): s.save(k, BOTH["cash"], BOTH["early"])
+    asked = []; new = s.look(view.close_of(tick)-300, None, lambda t: asked.append(t) or bids(.7)); assert sorted(x["bot"] for x in new) == sorted(s.books()) and len(asked) == 1 and all(x["why"] == "cash" and x["pnl"] > 0 for x in new)
+def test_main_sells_by_its_switches(monkeypatch):
+    from bot import selling as s, view; t = dict(ticker="KXBTC15M-26DEC291745-45", side="up", cost=.75, contracts=10, fee=.1313, result=""); asked = []; monkeypatch.setattr(s.time, "time", lambda: view.close_of(t["ticker"])-300); monkeypatch.setattr(s.feeds, "book", lambda k: asked.append(k) or bids(.3))
+    assert s.main_sale(t) is None and not asked; s.save("main", BOTH["cash"], BOTH["early"]); x = s.main_sale(t); assert x["why"] == "early" and x["price"] == .3; row = dict(dict.fromkeys(ledger.COLS, ""), **t); ledger.sell(row, x); assert row["sold_why"] == "early" and set(row) == set(ledger.COLS) and s.main_sale(row) is None
+def test_guides_follow_the_switches():
+    from bot import guide, selling as s, view; from bot.strategy import load_config; c = load_config(); text = lambda k: " ".join(b for _, b in guide.rules(k, c)["steps"])
+    for k, *_ in view.BOTS:
+        s.save(k, s.START["cash"], s.START["early"]); assert "cashes out" not in text(k); s.save(k, BOTH["cash"], BOTH["early"]); assert "gives back 1.205x" in text(k) and "50% of the price" in text(k) and "never sells early" not in text(k), k
+def test_selling_button_is_for_the_owner_only():
+    import http.client, json, threading; from bot import selling as s, view
+    for H, want in ((view.Handler, 200), (view.Guest, 403)):
+        srv = view.Server(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start(); port = srv.server_address[1]
+        def post(body, **h):
+            c = http.client.HTTPConnection("127.0.0.1", port); c.request("POST", "/selling", json.dumps(body), {"Host": f"localhost:{port}", "X-Bots": "1", **h}); return c.getresponse().status
+        assert post(dict(bot="gold", **BOTH)) == want
+        if want == 200: assert s.level("gold") == BOTH and post(dict(bot="gold", cash=dict(on=True, at=.5), early=BOTH["early"])) == 400 and post(dict(bot="gold")) == 400 and post(dict(bot="gold", **BOTH), Origin="http://evil.test") == 403
+        srv.shutdown()
 def ev_bet(tmp_path, monkeypatch):
-    ev, d, rows, step, b = ev_world(tmp_path, monkeypatch); monkeypatch.setattr(ev, "settings", lambda c: {**ev.DEFAULTS, **SELLS}); step(0); step(6); step(8, trades=[(7, "up", .60, 200)]); assert rows[0]["contracts"] == 8.33 and rows[0]["exit"] == "1.205/0.5"; return ev, d, rows, step, b
+    from bot import selling; selling.save("ev", BOTH["cash"], BOTH["early"])
+    ev, d, rows, step, b = ev_world(tmp_path, monkeypatch); step(0); step(6); step(8, trades=[(7, "up", .60, 200)]); assert rows[0]["contracts"] == 8.33 and rows[0]["exit"] == "1.205/0.5"; return ev, d, rows, step, b
 def test_ev_cashes_out_and_keeps_comparing(tmp_path, monkeypatch):
-    ev, d, rows, step, b = ev_bet(tmp_path, monkeypatch); step(10, book=b(.73, .74)); assert not rows[0]["result"]; p = ev.cash_at(.6, 1.205); assert step(12, book=b(p, p+.01)) == [rows[0]] and rows[0]["result"] == "sold" and rows[0]["sold_price"] == p
+    from bot import selling
+    ev, d, rows, step, b = ev_bet(tmp_path, monkeypatch); step(10, book=b(.73, .74)); assert not rows[0]["result"]; p = selling.cash_at(.6, 1.205); assert step(12, book=b(p, p+.01)) == [rows[0]] and rows[0]["result"] == "sold" and rows[0]["sold_price"] == p and rows[0]["sold_why"] == "cash" and set(rows[0]) == set(ev.COLS)
     assert rows[0]["pnl"] == pytest.approx(8.33*(p-fee(p)-.6), abs=.01) and rows[0]["pnl"] >= .2*8.33*.6; sold = dict(rows[0]); ev.save(rows)
     step(14, book=b(.28, .29)); step(16, trades=[(15, "up", .60, 500)]); assert len([r for r in rows if r["side"] == "up"]) == 1 and rows[0]["pnl"] == sold["pnl"] and rows[0]["sold_price"] == p and rows[0]["stop_price"] == .28      # sold once, no second bet on that side, and the half-price note goes on
     monkeypatch.setattr(ev.feeds, "result", lambda t: ("no", "49900")); ev.settle(rows[:1]); r = rows[0]; assert r["result"] == "sold" and r["would"] == "lost" and r["hold_pnl"] == -5.0 and r["stop_pnl"] == pytest.approx(8.33*(.28-.6-fee(.28)), abs=.01)
-    z = ev.selling(rows[:1]); assert (z["n"], z["cashed"], z["cut"], z["did"], z["hold"]) == (1, 1, 0, r["pnl"], -5.0) and "It cashed out 1 and sold 0 early" in ev.PAGE.read_text()
+    z = ev.compare(rows[:1]); assert (z["n"], z["cashed"], z["cut"], z["did"], z["hold"]) == (1, 1, 0, r["pnl"], -5.0) and "It cashed out 1 and sold 0 early" in ev.PAGE.read_text()
     from bot import view; x = [y for y in view.bets({})[0] if y["bot"] == "ev"]; assert len(x) == 1 and x[0]["result"] == "sold" and x[0]["sold"] == p and x[0]["pnl"] > 0 > x[0]["held"] and "Held to the end" in view.bets({})[1]["ev"]
 def test_ev_sells_at_half(tmp_path, monkeypatch):
     ev, d, rows, step, b = ev_bet(tmp_path, monkeypatch); step(10, book=b(.31, .32)); assert not rows[0]["result"]; step(12, book=b(.30, .31)); r = rows[0]; assert r["result"] == "sold" and r["sold_price"] == r["stop_price"] == .30 and r["pnl"] == pytest.approx(8.33*(.3-.6-fee(.3)), abs=.01)
     monkeypatch.setattr(ev.feeds, "result", lambda t: ("yes", "50100")); ev.settle(rows); assert r["stop_pnl"] == r["pnl"] and r["would"] == "won" and r["hold_pnl"] == pytest.approx(3.33, abs=.01)
 def test_ev_takes_its_offer_down_before_it_sells(tmp_path, monkeypatch):
-    ev, d, rows, step, b = ev_world(tmp_path, monkeypatch); monkeypatch.setattr(ev, "settings", lambda c: {**ev.DEFAULTS, **SELLS}); step(0); step(6); step(8, trades=[(7, "up", .60, 103)]); assert rows[0]["contracts"] == 3 and "up" in d.offers
+    from bot import selling; selling.save("ev", BOTH["cash"], BOTH["early"]); ev, d, rows, step, b = ev_world(tmp_path, monkeypatch); step(0); step(6); step(8, trades=[(7, "up", .60, 103)]); assert rows[0]["contracts"] == 3 and "up" in d.offers
     step(10, book=b(.80, .81)); assert not rows[0]["result"]; step(14, book=b(.80, .81), trades=[(10.2, "up", .60, 2)]); assert rows[0]["result"] == "sold" and rows[0]["contracts"] == 5 and "up" not in d.offers
-def test_only_the_two_ev_bots_sell():
-    from bot import ev; from bot.ev_wide import wide; from bot.favorite import favorite; from bot.strategy import load_config
-    c = load_config(); assert ev.exits(ev.settings(c)) == wide.exits(wide.settings(c)) == "1.205/0.5" and favorite.exits(favorite.settings(c)) == ""
 def test_wide_ev_is_the_same_bot_further_under(tmp_path, monkeypatch):
     from bot import ev, view, real_money; from bot.ev_wide import wide, compare
     assert ev.RULE["edge"] == .005 and ev.RULE["keep"] == (.002, .02) and wide.RULE["edge"] == .025 and wide.RULE["keep"] == (.022, .04) and {k: v for k, v in wide.RULE.items() if k not in ("edge", "keep")} == {k: v for k, v in ev.RULE.items() if k not in ("edge", "keep")}
@@ -1084,6 +1126,10 @@ def test_poly_copies_main_at_the_first_price_after_it():
     assert d.step(rows, m, T+10, o) == [] and len(asked) == 1      # the same picture isn't asked for again
     new = d.step(rows, m, T+21, o); assert asked == [close]*2 and new == rows and rows[0]["cost"] == .78 and rows[0]["contracts"] == 12.82 and rows[0]["waited"] == 18 and rows[0]["main_cost"] == "0.8" and abs(rows[0]["fee"]-12.82*.0695*.78*.22) < 1e-3 and rows[0]["minutes_left"] == 9.7
     assert d.step(rows, m, T+60, o) == [] and len(rows) == 1 and len(asked) == 2      # once per market
+def test_poly_has_its_own_switches():
+    from bot import selling; p, close, main, book = poly_world(); T, o = close-600, p.DEFAULTS; low = dict(up=[(.31, 999)], down=[(.70, 999)]); pics = [(T+5, T+5, book()), (T+70, T+70, low), (T+100, T+100, low)]; d = p.Desk(lambda c: pics.pop(0), T-1000); rows, m = [], [main()]; d.step(rows, m, T+6, o); assert len(rows) == 1 and not rows[0]["result"]
+    d.step(rows, m, T+60, o); assert len(pics) == 2      # both off: it doesn't ask for another picture
+    selling.save("poly", BOTH["cash"], BOTH["early"]); d.step(rows, m, T+72, o); r = rows[0]; want = .30 if r["side"] == "up" else .69; assert (r["result"], r["sold_why"]) == (("sold", "early") if float(want) <= float(r["cost"])/2 else ("", "")) and set(r) == set(p.COLS)
 def test_poly_sells_when_main_sells_and_settles_on_polymarket(monkeypatch):
     import datetime as dt; p, close, main, book = poly_world(); T, o = close-600, p.DEFAULTS; pics = [(T+5, T+5, book())]; d = p.Desk(lambda c: pics.pop(0), T-1000); rows, m = [], [main()]; d.step(rows, m, T+6, o)
     m[0].update(result="sold", sold_at=dt.datetime.fromtimestamp(T+300).astimezone().isoformat()); pics[:] = [(T+290, T+290, book(.7)), (T+320, T+320, book(.52))]

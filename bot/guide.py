@@ -3,7 +3,7 @@
 Every number comes from the settings and the bots' own code, at the slider's setting, so the guide follows along when something changes. Only the sentences are written here.
 A new bot in view.BOTS needs its own entry in rules(); a test checks that."""
 import math
-from . import chance, dip, eager, ev, every, gold, limit, polymain, predict, side, solo, solofilter, stops, winners
+from . import chance, dip, eager, ev, every, gold, limit, polymain, predict, selling, side, solo, solofilter, stops, winners
 from .ev_wide import wide
 from .favorite import favorite
 from .strategy import fee, needed
@@ -38,6 +38,17 @@ def usual(rules, source, stake, most=1, off=0, then=None):
     r, left, p = (a, 9, .75) if "main" in on else (b, 4, .97); return dict(windows=[[x["max_minutes_left"], x["min_minutes_left"]] for x in (a, b) if x["enabled"]], steps=steps, example=example(r, left, p, stake, off) if on else "")
 
 def rules(bot, cfg, level=None, bet=None):
+    """The guide, with what the bot's two selling switches do now."""
+    g, v = _rules(bot, cfg, level, bet), selling.level(bot)
+    if not g or not selling.any_on(v): return g
+    plain = ("It holds to the end. It never sells early, and it", "It holds to the end, even if the winners change their minds. It", "It holds to the end. It")
+    def told(t):
+        for p in plain:
+            if p in t: return t.replace(p, selling.says(v, bot)+" It")
+        return t
+    steps = [[a, told(t)] for a, t in g["steps"]]; return {**g, "steps": steps if steps != g["steps"] else steps+[["Its selling switches", selling.says(v, bot)]]}
+
+def _rules(bot, cfg, level=None, bet=None):
     """-> dict(idea, windows, steps, example, know), or None for a bot without a guide. level is the slider: 0 to 4, or None for where it is now. bet: the dollars in the examples, or None for the size in the records."""
     if bet: cfg = {**cfg, **{k: {**v, "dollars_per_trade": bet} for k, v in cfg.items() if isinstance(v, dict) and (k == "money" or k.endswith("_bot"))}}
     fixed = bet or side.STAKE; stake = cfg["money"]["dollars_per_trade"]; off = cfg["price"]["robinhood_offset"]; robin = "Bitcoin's price on Robinhood" + (f", minus {usd(off)} because Robinhood usually reads a little high" if off else "")
@@ -105,5 +116,5 @@ def rules(bot, cfg, level=None, bet=None):
     if bot in ("ev", "wide"):
         x = ev if bot == "ev" else wide; r, o = x.RULE, x.settings(cfg); f = .602; p = x.offer_at(f); q = x.offer_at(1-f)
         return dict(idea=("" if x is ev else "The Positive EV bot with one change: it offers further under the fair price. ")+"It doesn't guess where Bitcoin is going. It tries to buy a little under the fair price, by making an offer and letting someone sell to it.", windows=[[r["first"], r["last"]]],
-                    steps=[["The fair price", "It sits between the best buyer's and the best seller's price on Kalshi."], ["Two offers", f"With {r['first']} to {r['last']} minutes left, it offers at least {c(r['edge'])} under the fair price, once on Up and once on Down, about {usd(o['dollars_per_trade'])} each. It only offers between {c(r['low'])} and {c(r['high'])}."], ["Only when it's calm", f"If Bitcoin moves as far in {r['over']} seconds as it normally does in {r['jump']:g} minute{'' if r['jump'] == 1 else 's'}, it takes both offers down and waits until {r['wait']} seconds after things calm down."], ["No fee", "Kalshi charges a fee for taking a price right away, not for waiting with an offer."], ["After buying", x.levels(o)+" It makes at most one bet on each side per market."]],
+                    steps=[["The fair price", "It sits between the best buyer's and the best seller's price on Kalshi."], ["Two offers", f"With {r['first']} to {r['last']} minutes left, it offers at least {c(r['edge'])} under the fair price, once on Up and once on Down, about {usd(o['dollars_per_trade'])} each. It only offers between {c(r['low'])} and {c(r['high'])}."], ["Only when it's calm", f"If Bitcoin moves as far in {r['over']} seconds as it normally does in {r['jump']:g} minute{'' if r['jump'] == 1 else 's'}, it takes both offers down and waits until {r['wait']} seconds after things calm down."], ["No fee", "Kalshi charges a fee for taking a price right away, not for waiting with an offer."], ["After buying", "It holds to the end. It makes at most one bet on each side per market."]],
                     example=f"The fair price of Up is {c(f)}, so Down is worth {c(1-f)}. It offers {c(p)} for Up and {c(q)} for Down. If both are bought, the pair cost {c(p+q)} and always pays back $1, because one side has to win.", know="Often only one side gets bought, and it's usually the one that is falling. That is the risk it is testing."+("" if x is ev else " Compared with the Positive EV bot, each bet is cheaper, but it may get fewer of them. Which matters more is what the two are testing."))

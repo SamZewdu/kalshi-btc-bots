@@ -2,7 +2,7 @@
 It can change how eager each pretend bot is, and connect and switch real bets (bot/real_money.py). Only this computer and the owner's own devices can do that.
 Other devices on the same Wi-Fi can look, if other_devices is on in config.yaml."""
 import bisect, copy, datetime as dt, gzip, http.server, ipaddress, json, math, re, socket, statistics, threading, time, urllib.parse, webbrowser, zoneinfo
-from . import accounts, ai, coach, eager, ev, every as every_bot, feeds, gold, guide, ledger, polymain, polymarket, predict, real_money, solo, solofilter, stops, trend, winners
+from . import accounts, ai, coach, eager, ev, every as every_bot, feeds, gold, guide, ledger, polymain, polymarket, predict, real_money, selling, solo, solofilter, stops, trend, winners
 from .ev_wide import since, wide
 from .favorite import favorite
 from .chance import blocked, weights
@@ -25,26 +25,26 @@ def bet(bot, r, price, n, pnl, cost_fee, entered=None):
     result = r["result"] or "open"
     if bot == "limit" and not n: result = "not filled" if r["result"] or r["seconds_to_fill"] else "waiting"
     return dict(bot=bot, ticker=r["ticker"], at=feeds.iso(entered or r["entered"]), close=close_of(r["ticker"]), side=r["side"], rule=r.get("rule", ""), price=price, contracts=n, staked=n*price, fee=cost_fee,
-                gap=float(r["gap"]), left=float(r["minutes_left"]), chance=float(r["chance"]) if r.get("chance") else None, edge=float(r["edge"]) if r.get("edge") else None, eager=eager.at(r), need=float(r["need"]) if r.get("need") else None, first=float(r["first_cost"]) if r.get("first_cost") else None, picked=feeds.iso(r["picked_at"]) if r.get("picked_at") else None, ahead=float(r["ahead"]) if r.get("ahead") else None, result=result, pnl=float(pnl or 0), sold=float(r["sold_price"]) if r.get("sold_price") else None, sold_left=float(r["sold_left"]) if r.get("sold_left") else None, would=r.get("would") or None, held=float(r["hold_pnl"]) if r.get("hold_pnl") else None)
+                gap=float(r["gap"]), left=float(r["minutes_left"]), chance=float(r["chance"]) if r.get("chance") else None, edge=float(r["edge"]) if r.get("edge") else None, eager=eager.at(r), need=float(r["need"]) if r.get("need") else None, first=float(r["first_cost"]) if r.get("first_cost") else None, picked=feeds.iso(r["picked_at"]) if r.get("picked_at") else None, ahead=float(r["ahead"]) if r.get("ahead") else None, result=result, pnl=float(pnl or 0), sold=float(r["sold_price"]) if r.get("sold_price") else None, sold_left=float(r["sold_left"]) if r.get("sold_left") else None, sold_why=r.get("sold_why") or None, would=r.get("would") or None, held=float(r["hold_pnl"]) if r.get("hold_pnl") else None)
 
 def paid(r, n="contracts", c="cost"): return float(r[n])*float(r[c]) if r.get(n) and r.get(c) else 10
 
 def bets(cfg=None):
     """Every bet, sized by its bot's own account (bot/accounts.py), what each bot is compared with, and the accounts."""
-    o = accounts.settings(load_config() if cfg is None else cfg); f = float; out = [bet("main", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in ledger.read()]
-    out += [bet("chance", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in ledger.read(ROOT/"data"/"chance_trades.csv")]
-    tests = ledger.read(ROOT/"data"/"rule_tests.csv"); out += [bet(r["test"], r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in tests if r["test"] != "today"]
-    lim = ledger.read(ROOT/"data"/"limit_test.csv"); out += [{**bet("limit", r, f(r["limit_price"]), f(r["filled"] or 0), r["limit_pnl"], 0, r["signal_at"]), "paid": paid(r, "limit_contracts", "limit_price")} for r in lim]
-    dips = ledger.read(ROOT/"data"/"dip_trades.csv"); out += [bet("dip", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in dips if r["entered"]]
-    out += [bet("solo", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in ledger.read(ROOT/"data"/"solo_trades.csv")]
-    out += [bet("filter", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in ledger.read(solofilter.CSV)]
-    out += [bet("predict", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in ledger.read(ROOT/"data"/"predict_trades.csv")]
-    out += [bet("every", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in ledger.read(every_bot.CSV)]
-    out += [bet("gold", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in ledger.read(gold.CSV)]
-    out += [{**bet("winners", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])), "on_up": int(r["on_up"]), "on_down": int(r["on_down"])} for r in ledger.read(winners.CSV)]
+    o = accounts.settings(load_config() if cfg is None else cfg); f = float; done = selling.sold(); early = lambda k, rows, pnl="pnl": selling.apply(k, rows, done, pnl); out = [bet("main", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in ledger.read()]
+    out += [bet("chance", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in early("chance", ledger.read(ROOT/"data"/"chance_trades.csv"))]
+    tests = ledger.read(ROOT/"data"/"rule_tests.csv"); out += [bet(r["test"], r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for k in ("coinbase", "late98", "middle") for r in early(k, [r for r in tests if r["test"] == k])]
+    lim = ledger.read(ROOT/"data"/"limit_test.csv"); out += [{**bet("limit", r, f(r["limit_price"]), f(r["filled"] or 0), r["limit_pnl"], 0, r["signal_at"]), "paid": paid(r, "limit_contracts", "limit_price")} for r in early("limit", lim, "limit_pnl")]
+    dips = ledger.read(ROOT/"data"/"dip_trades.csv"); out += [bet("dip", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in early("dip", [r for r in dips if r["entered"]])]
+    out += [bet("solo", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in early("solo", ledger.read(ROOT/"data"/"solo_trades.csv"))]
+    out += [bet("filter", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in early("filter", ledger.read(solofilter.CSV))]
+    out += [bet("predict", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in early("predict", ledger.read(ROOT/"data"/"predict_trades.csv"))]
+    out += [bet("every", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in early("every", ledger.read(every_bot.CSV))]
+    out += [bet("gold", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in early("gold", ledger.read(gold.CSV))]
+    out += [{**bet("winners", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])), "on_up": int(r["on_up"]), "on_down": int(r["on_down"])} for r in early("winners", ledger.read(winners.CSV))]
     polys = polymain.bought(ledger.read(polymain.CSV)); out += [{**bet("poly", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])), "main_price": f(r["main_cost"]), "waited": f(r["waited"])} for r in polys]
-    evs, wides = ledger.read(ev.CSV), ledger.read(wide.CSV); out += [{**bet(k, r, f(r["cost"]), f(r["contracts"]), r["pnl"], 0), "fair": f(r["fair"]), "waited": f(r["waited"]), "later": f(r["later"]) if r["later"] else None, "paid": paid(r, "offered"), "part": .5, "sells": bool(r.get("exit"))} for k, x in (("ev", evs), ("wide", wides)) for r in x]
-    out += [{**bet("favorite", r, f(r["cost"]), f(r["contracts"]), r["pnl"], 0), "fair": f(r["fair"]), "waited": f(r["waited"]), "later": f(r["later"]) if r["later"] else None, "paid": paid(r, "offered")} for r in ledger.read(favorite.CSV)]
+    evs, wides = ledger.read(ev.CSV), ledger.read(wide.CSV); out += [{**bet(k, r, f(r["cost"]), f(r["contracts"]), r["pnl"], 0), "fair": f(r["fair"]), "waited": f(r["waited"]), "later": f(r["later"]) if r["later"] else None, "paid": paid(r, "offered"), "part": .5} for k, x in (("ev", evs), ("wide", wides)) for r in x]
+    out += [{**bet("favorite", r, f(r["cost"]), f(r["contracts"]), r["pnl"], 0), "fair": f(r["fair"]), "waited": f(r["waited"]), "later": f(r["later"]) if r["later"] else None, "paid": paid(r, "offered")} for r in early("favorite", ledger.read(favorite.CSV))]
     copy = [r for r in tests if r["test"] == "today" and r["result"]]; alone = lambda x, k="pnl", n="contracts", c="cost", part=1: accounts.replay([dict(at=feeds.iso(r.get("entered") or r.get("signal_at") or r["picked_at"]), end=close_of(r["ticker"])-(60*f(r["sold_left"]) if k == "pnl" and r.get("sold_left") else 0), paid=paid(r, n, c), pnl=f(r[k] or 0), part=part) for r in x], o)[1]["profit"]; cash = lambda v: f"{'-' if v < 0 else '+'}${abs(v):,.2f}"
     versus = {"coinbase": f"Same rules on Robinhood's price: {cash(alone(copy))}", "late98": f"Late rule with no price limit: {cash(alone([r for r in copy if r['rule'] == 'late']))}",
               "limit": f"Buying at once on the same signals: {cash(alone([r for r in lim if r['result']], 'now_pnl', 'now_contracts', 'now_cost'))}", "dip": f"Buying all its picks at once: {cash(alone([r for r in dips if r['result']], 'now_pnl', '', ''))}"}
@@ -53,10 +53,10 @@ def bets(cfg=None):
         mine = [b for b in out if b["bot"] == k]; end = lambda b: None if b["result"] not in ("won", "lost", "sold") else b["close"]-60*(b["sold_left"] or 0) if b["result"] == "sold" else b["close"]
         scale, known[k] = accounts.replay([dict(at=b["at"], end=end(b), paid=b.pop("paid", b["staked"]), pnl=b["pnl"], part=b.pop("part", 1)) for b in mine], o)
         for b, s in zip(mine, scale): b.update({x: round(b[x]*s, 4) for x in ("contracts", "staked", "fee", "pnl", "held") if b[x] is not None})
-    early = [b for b in out if b["bot"] == "main" and b["result"] == "sold" and b["would"]]
-    if early: kept = sum(b["pnl"]-b["held"] for b in early); versus["main"] = f"Sold {len(early)} early. That made ${abs(kept):,.2f} {'more' if kept >= 0 else 'less'} than holding them"
+    gone = [b for b in out if b["bot"] == "main" and b["result"] == "sold" and b["would"]]
+    if gone: kept = sum(b["pnl"]-b["held"] for b in gone); versus["main"] = f"Sold {len(gone)} early. That made ${abs(kept):,.2f} {'more' if kept >= 0 else 'less'} than holding them"
     for k, x in (("ev", evs), ("wide", wides)):
-        new = [r for r in x if r.get("exit") and not ledger.waiting(r)]; z = [{**r, "held": ev.held(r)} for r in new]; z and versus.update({k: f"Since it can sell, {len(z)} bets: {cash(alone(z, 'pnl', 'offered', part=.5))}. Held to the end: {cash(alone(z, 'held', 'offered', part=.5))}. Only selling at half: {cash(alone(z, 'stop_pnl', 'offered', part=.5))}"})
+        new = [r for r in x if r.get("exit") and not ledger.waiting(r)]; only = any(not r["exit"].startswith("0/") for r in new); z = [{**r, "held": ev.held(r)} for r in new]; z and versus.update({k: f"Since it can sell, {len(z)} bets: {cash(alone(z, 'pnl', 'offered', part=.5))}. Held to the end: {cash(alone(z, 'held', 'offered', part=.5))}"+(f". Only selling at half: {cash(alone(z, 'stop_pnl', 'offered', part=.5))}" if only else "")})
     if wides and "wide" not in versus: same = since(evs, min(feeds.iso(r["entered"]) for r in wides)); versus["wide"] = f"The Positive EV bot in the same time: {cash(alone(same, 'pnl', 'offered', part=.5))} from {len(same)} bets"
     both = polymain.together(polys, ledger.read())
     if both: versus["poly"] = f"The Main bot on Kalshi, same bets: {cash(alone([t for _, t in both]))}"
@@ -66,7 +66,7 @@ def bets(cfg=None):
 
 def keep_accounts():
     """The accounts in Obsidian, after each market."""
-    try: c = load_config(); accounts.page(state()["bots"], accounts.settings(c))
+    try: c = load_config(); accounts.page(state()["bots"], accounts.settings(c)); selling.page(bets(c)[0])
     except Exception as e: print(f"  the accounts page: {type(e).__name__}: {e}", flush=True)      # never in the way of a bet
 
 def candles(a, b):
@@ -324,14 +324,15 @@ def state():
     for k, name, what in BOTS:
         d = [x for x in every if x["bot"] == k and x["result"] in ("won", "lost", "sold")]; n = len(d); split = {}
         for x in d: z = split.setdefault(x["eager"], dict(n=0, won=0, profit=0)); z["n"] += 1; z["won"] += ledger.right(x); z["profit"] = round(z["profit"]+x["pnl"], 4)
-        names.append(dict(key=k, name=name, what=what, on=bool(running[k]), hidden=k in tucked, versus=versus.get(k, "") if n and (k in ("main", "poly") or set(split) == {"Normal"}) else "", eager=level.get(k, 0), choices=eager.choices(k, c) if k in level else predict.CHOICES if k == "predict" else solofilter.CHOICES if k == "filter" else ev.CHOICES if k == "ev" else wide.CHOICES if k == "wide" else favorite.CHOICES if k == "favorite" else winners.CHOICES if k == "winners" else gold.CHOICES if k == "gold" else polymain.CHOICES if k == "poly" else [dict(every_bot.CHOICES[0], name=every_bot.called(every_bot.settings(c)))] if k == "every" else solo.CHOICES, split=split, guide=guide.rules(k, c, level.get(k), known[k]["bet"]*(.5 if k in ("ev", "wide") else 1)), account=known[k], windows=windows[k], finished=n, won=sum(ledger.right(b) for b in d), profit=round(sum(b["pnl"] for b in d), 4),
+        gone = [x for x in d if x["result"] == "sold" and x["would"]] if k not in ("main", "ev", "wide") else []; kept = sum(x["pnl"]-x["held"] for x in gone)
+        names.append(dict(key=k, selling=selling.level(k), sold=f"Sold {len(gone)} early. That made ${abs(kept):,.2f} {'more' if kept >= 0 else 'less'} than holding them" if gone else "", name=name, what=what, on=bool(running[k]), hidden=k in tucked, versus=versus.get(k, "") if n and (k in ("main", "poly") or set(split) == {"Normal"}) else "", eager=level.get(k, 0), choices=eager.choices(k, c) if k in level else predict.CHOICES if k == "predict" else solofilter.CHOICES if k == "filter" else ev.CHOICES if k == "ev" else wide.CHOICES if k == "wide" else favorite.CHOICES if k == "favorite" else winners.CHOICES if k == "winners" else gold.CHOICES if k == "gold" else polymain.CHOICES if k == "poly" else [dict(every_bot.CHOICES[0], name=every_bot.called(every_bot.settings(c)))] if k == "every" else solo.CHOICES, split=split, guide=guide.rules(k, c, level.get(k), known[k]["bet"]*(.5 if k in ("ev", "wide") else 1)), account=known[k], windows=windows[k], finished=n, won=sum(ledger.right(b) for b in d), profit=round(sum(b["pnl"] for b in d), 4),
                           needed=statistics.mean(b["price"]+(0 if k in ("limit", "ev", "wide", "favorite") else polymain.charge(b["price"], polymain.settings(c)) if k == "poly" else fee(b["price"])) for b in d) if n else None))
     halt = "The STOP file is on" if stopped() else None; o = gold.settings(c); why = None if halt else blocked(o, [r for r in ledger.read(gold.CSV) if r["ticker"] != gold._now.get("ticker")], dt.date.today()); shiny, seen_gold = gold.known(halt or why and f"The bot has hit its {why}")
-    selling = None
+    watched = None
     if m and stops.sells(c):
         held = next((t for t in ledger.read()[::-1] if t["ticker"] == m["ticker"]), None); p = m["coinbase"][-1] if m["coinbase"] else (0, None)
-        selling = held and stops.watching(held, next((r for r in ledger.read(stops.CSV)[::-1] if r["ticker"] == m["ticker"]), None), m.get("move"), p[1], p[0], time.time(), m["close"])
-    return dict(now=time.time(), selling=selling, trend=trend.known(m, time.time()), n=_count[0], gold=shiny, stops=dict(stops.summary(), sells=stops.sells(c) and stops.SELL) if stops.on(c) else None, running=on, seen=seen, stopped=stopped(), market=m and {k: v for k, v in m.items() if k not in ("poly_asked", "minutes", "mids", "tape", "ai_was")}, exchanges=[["coinbase", "Coinbase"]]+[[k, x[0]] for k, x in feeds.SOURCES.items()], signals={**(_live.get("signals") or {}), **(dict(gold=seen_gold) if seen_gold else {}), **(dict(every=x) if m and (x := every_bot.known(m["ticker"], time.time(), every_bot.settings(c), "The STOP file is on" if stopped() else None)) else {})}, problem=_live.get("problem"), accounts=accounts.settings(c), bots=names, bets=every)
+        watched = held and stops.watching(held, next((r for r in ledger.read(stops.CSV)[::-1] if r["ticker"] == m["ticker"]), None), m.get("move"), p[1], p[0], time.time(), m["close"])
+    return dict(now=time.time(), selling=watched, trend=trend.known(m, time.time()), n=_count[0], gold=shiny, stops=dict(stops.summary(), sells=stops.sells(c) and stops.SELL) if stops.on(c) else None, running=on, seen=seen, stopped=stopped(), market=m and {k: v for k, v in m.items() if k not in ("poly_asked", "minutes", "mids", "tape", "ai_was")}, exchanges=[["coinbase", "Coinbase"]]+[[k, x[0]] for k, x in feeds.SOURCES.items()], signals={**(_live.get("signals") or {}), **(dict(gold=seen_gold) if seen_gold else {}), **(dict(every=x) if m and (x := every_bot.known(m["ticker"], time.time(), every_bot.settings(c), "The STOP file is on" if stopped() else None)) else {})}, problem=_live.get("problem"), accounts=accounts.settings(c), bots=names, bets=every)
 
 def sharing():
     try: return bool((load_config().get("other_devices") or {}).get("can_look"))
@@ -351,7 +352,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """Moves one eagerness slider, or presses a button of the real bets. The extra header and the origin check stop other websites from doing it."""
         came, size = self.headers.get("Origin"), self.headers.get("Content-Length") or ""; mine = came is None or urllib.parse.urlparse(came).netloc == self.headers.get("Host")
         if not self.local() or not mine or self.headers.get("X-Bots") != "1": return self.send_error(403)
-        if self.path not in ("/eager", "/real", "/poly") or not size.isdigit() or int(size) > (200 if self.path == "/eager" else 8000): return self.send_error(400)
+        if self.path not in ("/eager", "/selling", "/real", "/poly") or not size.isdigit() or int(size) > (200 if self.path in ("/eager", "/selling") else 8000): return self.send_error(400)
+        if self.path == "/selling":
+            try: j = json.loads(self.rfile.read(int(size))); x = selling.save(j["bot"], j["cash"], j["early"])
+            except (ValueError, KeyError, TypeError): return self.send_error(400)
+            print(f"  selling: {j['bot']} is now {selling.word(x) or 'off'}", flush=True); return self.reply(json.dumps(x).encode())
         if self.path != "/eager":
             try: j = json.loads(self.rfile.read(int(size))); assert isinstance(j, dict)
             except (ValueError, AssertionError): return self.send_error(400)

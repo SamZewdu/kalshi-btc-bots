@@ -5,7 +5,7 @@ import importlib.util
 from . import ev, feeds, ledger
 from .strategy import ROOT
 _spec = importlib.util.spec_from_file_location("bot._ev_wide", ev.__file__); wide = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(wide)
-wide.KEY, wide.TITLE, wide.CSV, wide.PAGE = "ev_wide_bot", "Wide EV bot", ROOT/"data"/"ev_wide_trades.csv", ROOT/"vault"/"Wide EV bot.md"
+wide.BOT, wide.KEY, wide.TITLE, wide.CSV, wide.PAGE = "wide", "ev_wide_bot", "Wide EV bot", ROOT/"data"/"ev_wide_trades.csv", ROOT/"vault"/"Wide EV bot.md"
 wide.RULE = {**ev.RULE, "edge": .025, "keep": tuple(round(x+.02, 3) for x in ev.RULE["keep"])}      # everything else is the same
 wide.CHOICES = [dict(name="Normal", does="Its settings are locked, so every bet tests the same rule.", past="On past markets, simpler offers 2¢ and 3¢ under the middle price lost between 0.8¢ and 1.9¢ a contract. Waiting out the jumps is the new part.")]
 

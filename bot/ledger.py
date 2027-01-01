@@ -3,7 +3,7 @@ import csv, datetime as dt
 from . import eager
 from .strategy import ROOT, fee, load_config
 CSV, SKIPS, VAULT = ROOT/"data"/"paper_trades.csv", ROOT/"data"/"skipped_markets.csv", ROOT/"vault"
-COLS = ["ticker","entered","rule","side","robinhood","target","gap","minutes_left","contracts","cost","multiplier","fee","result","settled_at","pnl","eager","need","sold_at","sold_left","sold_price","would","hold_pnl"]      # the last five only for a bet it sold early: would is how it ended without selling
+COLS = ["ticker","entered","rule","side","robinhood","target","gap","minutes_left","contracts","cost","multiplier","fee","result","settled_at","pnl","eager","need","sold_at","sold_left","sold_price","would","hold_pnl","sold_why"]      # the last six only for a bet it sold early: would is how it ended without selling, sold_why is cash or early for a switch on its card, empty for about to cross
 
 def read(path=None):
     path = path or CSV
@@ -30,7 +30,7 @@ def settle(t, result):
 
 def sell(t, sale):
     """Sold before the end. The bet is over for the bot, and `would` is filled in once the market closes."""
-    t.update(result="sold", pnl=sale["pnl"], sold_at=dt.datetime.now().astimezone().isoformat(timespec="seconds"), sold_left=sale["left"], sold_price=sale["price"], would="", hold_pnl=""); return t
+    t.update(result="sold", pnl=sale["pnl"], sold_at=dt.datetime.now().astimezone().isoformat(timespec="seconds"), sold_left=sale["left"], sold_price=sale["price"], sold_why=sale.get("why", ""), would="", hold_pnl=""); return t
 
 def waiting(t): return not t["result"] or t["result"] == "sold" and not t.get("would")      # Kalshi's answer is still needed
 

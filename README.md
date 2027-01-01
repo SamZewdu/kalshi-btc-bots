@@ -74,6 +74,8 @@ All of this is on the **Real** tab.
 
 **To stop,** click **Switch off**. Bets already placed stay open until their market closes, unless the bot you follow sells early.
 
+**To sell before the end,** every bot's card has two switches with their own levels. **Cash out** takes a profit, and **Sell early** saves part of a losing bet. Real bets sell when the bot they follow sells.
+
 ## Change the rules
 
 - The sliders on the page make a bot more careful or more eager. Real bets pause while the bot they follow is set more eager than Normal.

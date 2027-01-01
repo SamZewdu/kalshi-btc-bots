@@ -4,10 +4,10 @@ It reads the Main bot's own list of bets. When Main buys, it buys the same side 
 Without an account Polymarket shows a new picture of its offers only every 30 seconds. An older picture would let it buy at a price from before Main decided, so it always waits for the first one made after that.
 Both sites settle on the same Bitcoin price, but this goes by Polymarket's own answer."""
 import csv, datetime as dt, threading, time
-from . import feeds, ledger
+from . import feeds, ledger, selling
 from .strategy import ROOT, load_config
 KEY, CSV, PAGE = "polymarket_bot", ROOT/"data"/"polymarket_trades.csv", ROOT/"vault"/"Polymarket bot.md"
-COLS = ["ticker", "entered", "rule", "side", "target", "gap", "minutes_left", "contracts", "cost", "fee", "main_at", "main_cost", "waited", "result", "settled_at", "pnl", "eager", "need", "sold_at", "sold_left", "sold_price", "would", "hold_pnl", "why"]      # why: only for a bet of Main's it missed
+COLS = ["ticker", "entered", "rule", "side", "target", "gap", "minutes_left", "contracts", "cost", "fee", "main_at", "main_cost", "waited", "result", "settled_at", "pnl", "eager", "need", "sold_at", "sold_left", "sold_price", "would", "hold_pnl", "sold_why", "why"]      # why: only for a bet of Main's it missed
 DEFAULTS = dict(enabled=False, dollars_per_trade=10, fee_rate=.0695)      # Polymarket US charges bots this rate, and people who tap in its app .11 (its fee page, 31 Dec 2026)
 LATE, EVERY, LAST = 75, 30.6, 5      # seconds: after this long a bet of Main's is missed; how long a picture lasts; no trades this close to the end
 CHOICES = [dict(name="Follows Main", does="It has no settings of its own. When the Main bot's slider moves, this bot follows.", past="")]
@@ -45,9 +45,10 @@ class Desk:
                 if now-at > LATE or now > ends(t) or t["result"]: r = {**dict.fromkeys(COLS, ""), **{k: t.get(k, "") for k in ("ticker", "entered", "rule", "side", "target", "gap", "minutes_left", "eager")}, "main_at": t["entered"], "main_cost": t["cost"], "result": "missed", "why": EMPTY if t["ticker"] in s.empty else OLD}; rows.append(r); out.append(r)
                 else: buys.append(t)
             elif r and not r["result"] and t["result"] == "sold" and now < ends(t): sales.append((r, feeds.iso(t["sold_at"])))
+        v = selling.level("poly"); held = [r for r in rows[-3:] if not r["result"] and now < ends(r) and r not in [x for x, _ in sales]] if selling.any_on(v) else []      # its own two switches
         _now.update(at=now, waiting={t["ticker"]: "buy" for t in buys} | {r["ticker"]: "sell" for r, _ in sales})
-        if not buys and not sales or now < s.due: return out
-        s.due = now+10; newest = max([t["ticker"] for t in buys]+[r["ticker"] for r, _ in sales], key=close_of); p = s.ask(close_of(newest))
+        if not buys and not sales and not held or now < s.due: return out
+        s.due = now+10; newest = max([t["ticker"] for t in buys]+[r["ticker"] for r, _ in sales]+[r["ticker"] for r in held], key=close_of); p = s.ask(close_of(newest))
         if not p: return out
         taken, made, book = p; s.due = max(now+2, made+EVERY)
         for t in buys:
@@ -57,6 +58,8 @@ class Desk:
             else: s.empty.add(newest)
         for r, at in sales:
             if r["ticker"] == newest and taken >= at and (x := sale(r, taken, book, o)): ledger.sell(r, x); r["sold_at"] = dt.datetime.fromtimestamp(taken).astimezone().isoformat(timespec="seconds"); out.append(r)
+        for r in held:
+            if r["ticker"] == newest and taken >= feeds.iso(r["entered"]) and (x := selling.sale(r, book, v, (close_of(newest)-taken)/60, lambda p: charge(p, o))): ledger.sell(r, x); r["sold_at"] = dt.datetime.fromtimestamp(taken).astimezone().isoformat(timespec="seconds"); out.append(r)
         return out
 
 def settle(rows, now):
@@ -85,7 +88,7 @@ def save(rows):
 def page(rows):
     cash = lambda v: f"{'-' if v < 0 else '+'}${abs(v):,.2f}"; c = lambda v: f"{100*float(v):.1f}¢" if v != "" else ""; o = settings(load_config()); both = together(rows, ledger.read()); n = len(both); mine = bought(rows)
     out = ["# Polymarket bot", "", f"No real money. Last update: {dt.datetime.now():%b %-d, %-I:%M %p}.", "", "It makes the Main bot's bets on Polymarket US instead of Kalshi, to see which site is the better place for them. Sam asked for it on 31 Dec 2026.", "",
-           "## How it works", "", "- **Same bets:** when the Main bot buys, it buys the same side of the same 15 minutes on Polymarket. When Main sells early, it sells too.", "- **The price:** Polymarket's real offers. Without an account they are renewed only every 30 seconds, so it buys at the first ones made after Main bought. That can be better or worse than Main's moment.",
+           "## How it works", "", "- **Same bets:** when the Main bot buys, it buys the same side of the same 15 minutes on Polymarket. When Main sells early, it sells too. "+selling.says(selling.level("poly"), "poly", ""), "- **The price:** Polymarket's real offers. Without an account they are renewed only every 30 seconds, so it buys at the first ones made after Main bought. That can be better or worse than Main's moment.",
            f"- **The fee:** {o['fee_rate']:g} × price × (1 − price) a contract, what Polymarket charges bots. Kalshi's is 0.07.", "- **The result:** Polymarket's own.", "", "## Next to the Main bot, on the same bets", "", "| | Bets | Average price | Fees | Profit |", "|---|---|---|---|---|"]
     for name, x, k in (("Polymarket", [a for a, _ in both], "entered"), ("Kalshi (Main bot)", [b for _, b in both], "entered")): out.append(f"| {name} | {n} | {c(sum(float(r['cost']) for r in x)/n)} | ${sum(float(r['fee']) for r in x):.2f} | {cash(sum(float(r['pnl']) for r in x))} |" if n else f"| {name} | 0 | | | |")
     out += ["", f"It missed {len(rows)-len(mine)} of Main's {len(rows)} bets. In {sum(r['why'] == EMPTY for r in rows)} of those, nobody on Polymarket was selling that side. That happens near the end, when a side is almost certain: prices there go in whole cents, so nothing fits between 99¢ and $1."] if rows else []

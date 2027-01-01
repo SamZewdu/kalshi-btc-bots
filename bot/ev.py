@@ -4,18 +4,17 @@ Fair price: between Kalshi's best buy and sell offers, closer to the seller when
 When Coinbase jumps it pulls both and waits, because offers that stay up then get filled by people who already know the new price.
 An offer counts as filled only after everyone already waiting at that price, judged from Kalshi's real trades. Taking an offer costs a fee; waiting doesn't.
 The buying rule is locked, so every bet tests the same thing. Each bet also notes the price a minute later.
-Since 1 Jan 2027 it can sell before the end, at the two levels in config.yaml: cash_out (a profit) and sell_early (a loss). Each bet still notes what holding, and only selling early, would have made."""
+Since 1 Jan 2027 it can sell before the end, when its switches on the page say so (bot/selling.py). Each bet still notes what holding, and only selling early, would have made."""
 import collections, csv, datetime as dt, math, sys, threading, time
-from . import feeds, ledger, stops
+from . import feeds, ledger, selling
 from .chance import blocked
 from .limit import filled
 from .strategy import ROOT, fee, load_config
-KEY, TITLE, CSV, PAGE = "ev_bot", "Positive EV bot", ROOT/"data"/"ev_trades.csv", ROOT/"vault"/"Positive EV bot.md"
+BOT, KEY, TITLE, CSV, PAGE = "ev", "ev_bot", "Positive EV bot", ROOT/"data"/"ev_trades.csv", ROOT/"vault"/"Positive EV bot.md"
 TWINS, EXTRA = [], None      # bot/ev_wide.py and bot/favorite.py add copies of this code here, with other numbers. EXTRA adds lines to a page
-COLS = ["ticker", "entered", "side", "btc", "target", "gap", "minutes_left", "fair", "cost", "contracts", "offered", "queue_ahead", "waited", "fee", "later", "stop_price", "stop_pnl", "result", "settled_at", "pnl", "eager", "exit", "sold_at", "sold_left", "sold_price", "would", "hold_pnl"]      # exit: the selling levels when it bought, empty for a bet it always holds
-DEFAULTS = dict(enabled=False, dollars_per_trade=5, max_loss_per_day=None, max_drop_from_peak=150, cash_out=None, sell_early=None)
+COLS = ["ticker", "entered", "side", "btc", "target", "gap", "minutes_left", "fair", "cost", "contracts", "offered", "queue_ahead", "waited", "fee", "later", "stop_price", "stop_pnl", "result", "settled_at", "pnl", "eager", "exit", "sold_at", "sold_left", "sold_price", "sold_why", "would", "hold_pnl"]      # exit: its selling levels when it bought, empty while both switches were off
+DEFAULTS = dict(enabled=False, dollars_per_trade=5, max_loss_per_day=None, max_drop_from_peak=150)
 RULE = dict(first=14, last=3, edge=.005, keep=(.002, .02), low=.10, high=.90, jump=1, over=10, wait=30)      # minutes left; how far under fair to offer; when an offer still fits; price range; a jump is this many usual minute moves within `over` seconds, then it waits
-HIGHEST = .99      # it cashes out here at the latest, for a bet whose own level would be above it
 SPREAD, MAX_AGE, LAG, DRAIN, EXPIRES = .03, 10, .5, 3, 10      # LAG: a real offer needs a moment to arrive or go away. EXPIRES: it lapses if the bot goes silent
 JUDGE = 300      # finished price checks before the page gives a verdict
 CHOICES = [dict(name="Normal", does="Its settings are locked, so every bet tests the same rule.", past="On past markets, simpler offers like these made between -1.9¢ and +0.3¢ a contract. Waiting out the jumps is the new part.")]
@@ -31,20 +30,6 @@ def quote(b):
 def offer_at(fair):
     """The highest whole cent at least RULE["edge"] under fair."""
     return math.floor(round(100*(fair-RULE["edge"]), 6))/100
-
-def exits(o):
-    """The two selling levels as one word, like "1.205/0.5", or "" when it holds to the end."""
-    a, b = o.get("cash_out"), o.get("sell_early"); return f"{float(a or 0):g}/{float(b or 0):g}" if a or b else ""
-
-def cash_at(cost, times):
-    """The lowest whole cent that gives back `times` what it paid, after Kalshi's fee for selling. Never below break-even."""
-    return next((c/100 for c in range(1, 100) if c/100-fee(c/100) >= max(1, times)*cost-1e-9 and c/100 <= HIGHEST), HIGHEST)
-
-def sale(r, b, o):
-    """What a buyer pays a contract right now, if that is a price to sell this bet at. Otherwise None."""
-    asks = b["down" if r["side"] == "up" else "up"]; top = 1-asks[0][0] if asks else 0; cost = float(r["cost"]); price = stops.worth(asks, float(r["contracts"]))
-    if not r.get("exit") or not price or top <= 0: return None
-    return price if o.get("sell_early") and top <= float(o["sell_early"])*cost+1e-9 or o.get("cash_out") and price >= cash_at(cost, float(o["cash_out"]))-1e-9 else None
 
 def cashed(r): return round(float(r["contracts"])*(float(r["stop_price"])-float(r["cost"])-fee(float(r["stop_price"]))), 2)
 
@@ -72,17 +57,17 @@ class Desk:
         return out
     def step(s, now, btc, age, b, rows, o, stop=None):
         """One look. Returns the bets that changed."""
-        mk, q, left = s.mk, quote(b), (s.mk["close_ts"]-now)/60
+        v = selling.level(BOT) if BOT in selling.OWN else selling.start_level(""); mk, q, left = s.mk, quote(b), (s.mk["close_ts"]-now)/60
         if s.looked and now-s.looked > EXPIRES: s.pull(s.looked+EXPIRES); s.past.clear()
-        s.looked = now; fast = s.jumped(btc, mk["move"], now); changed = s.fills(rows, now, exits(o)); mine = [r for r in rows if r["ticker"] == mk["ticker"]]
+        s.looked = now; fast = s.jumped(btc, mk["move"], now); changed = s.fills(rows, now, selling.word(v)); mine = [r for r in rows if r["ticker"] == mk["ticker"]]
         watched = now-s.past[0][0] >= RULE["over"]/2      # it has to see a few seconds of Bitcoin before it can call it calm
         problem = stop or (f"Coinbase's price is {age:.0f} seconds old" if age > MAX_AGE else "Nobody is offering on one side" if not q else "Kalshi's buy and sell prices are too far apart" if q[1]-q[0] > SPREAD+1e-9 else "")
         open_ = RULE["last"] <= left <= RULE["first"]; ok = open_ and not problem and not fast and watched
         s.place(now, q, b, ok, mine, o)
         for r in mine:
-            price = None if r["result"] else sale(r, b, o); f = s.offers.get(r["side"])
-            if price and f and f["row"] is r: f["end"] = min(f["end"], now+LAG)      # part of its offer is still up, so that comes down first
-            elif price: ledger.sell(r, dict(price=round(price, 4), left=round(left, 2), pnl=round(float(r["contracts"])*(price-fee(price)-float(r["cost"])), 2))); changed.append(r)
+            x = selling.sale(r, b, v, left); f = s.offers.get(r["side"])
+            if x and f and f["row"] is r: f["end"] = min(f["end"], now+LAG)      # part of its offer is still up, so that comes down first
+            elif x: ledger.sell(r, x); changed.append(r)
             if r["result"] and r["result"] != "sold" or not q: continue      # the notes go on after a sale, to compare with
             since = now-feeds.iso(r["entered"]); mid = (q[0]+q[1])/2; sell = q[0] if r["side"] == "up" else 1-q[1]
             if r["later"] == "" and 60 <= since <= 90: r["later"] = round(mid if r["side"] == "up" else 1-mid, 4); changed.append(r)
@@ -127,17 +112,10 @@ def settle(rows):
 
 def held(r): return r["hold_pnl"] if r["result"] == "sold" else r["pnl"]      # what the bet makes without selling
 
-def selling(rows):
+def compare(rows):
     """The finished bets that could be sold, and what they made: as it did, held to the end, and only selling early."""
     x = [r for r in rows if r.get("exit") and not ledger.waiting(r)]; total = lambda f: round(sum(float(f(r)) for r in x), 2)
     return dict(n=len(x), cashed=sum(r["result"] == "sold" and float(r["sold_price"]) > float(r["cost"]) for r in x), cut=sum(r["result"] == "sold" and float(r["sold_price"]) <= float(r["cost"]) for r in x), did=total(lambda r: r["pnl"]), hold=total(held), stop=total(lambda r: r["stop_pnl"]))
-
-def levels(o):
-    """The selling rule in plain words."""
-    a, b = o.get("cash_out"), o.get("sell_early"); out = []
-    if a: out.append(f"It cashes out as soon as selling gives back {float(a):g}x what it paid, after Kalshi's fee. A bet at 50¢ sells at {100*cash_at(.5, float(a)):.0f}¢. A bet that would need more than {100*HIGHEST:.0f}¢ sells at {100*HIGHEST:.0f}¢.")
-    if b: out.append(f"It sells early when a buyer offers {100*float(b):g}% of what it paid or less, to save the rest.")
-    return " ".join(out+["Otherwise it holds to the end."]) if out else "It holds every bet to the end."
 
 def drift(rows):
     """(checks, average cents the price stood above what it paid a minute later, low, high). Two bets in one market move together, so markets are counted, not bets."""
@@ -159,13 +137,13 @@ def page(rows):
     out = ["# "+TITLE, "", f"No real money. Last update: {dt.datetime.now():%b %-d, %-I:%M %p}.", "", "It offers to buy a little under the fair price and waits for someone to sell to it. The idea came from a video comment. The design came from [[Lessons from five bot repos]].", "",
            "## Its rule, locked", "", "- **Fair price:** between Kalshi's best buy and sell offers, closer to the seller when more contracts are waiting to buy.",
            f"- **Offers:** one on Up and one on Down, each at the highest whole cent that is at least {100*RULE['edge']:g}¢ under fair. ${o['dollars_per_trade']:g} each, so at most ${2*o['dollars_per_trade']:g} a market.", f"- **When:** {RULE['first']} to {RULE['last']} minutes left, at prices from {100*RULE['low']:.0f}¢ to {100*RULE['high']:.0f}¢.",
-           f"- **Only while Bitcoin is calm:** if Coinbase moves as much in {RULE['over']} seconds as it normally does in a minute, it pulls both offers and waits {RULE['wait']} seconds.", "- **A fill counts** only after everyone already waiting at that price, judged from Kalshi's real trades. Waiting offers pay no fee.", f"- **Selling:** {levels(o)} Bets from before 1 Jan 2027 were all held.", "",
+           f"- **Only while Bitcoin is calm:** if Coinbase moves as much in {RULE['over']} seconds as it normally does in a minute, it pulls both offers and waits {RULE['wait']} seconds.", "- **A fill counts** only after everyone already waiting at that price, judged from Kalshi's real trades. Waiting offers pay no fee.", f"- **Selling:** {selling.says(selling.level(BOT), BOT)} Its switches are on the page. Bets from before 1 Jan 2027 were all held.", "",
            "## Is it getting the bad side of its trades?", "", "The first thing to watch, because it gives an answer long before wins and losses do.", "", verdict(rows), ""]
     if k: out += [f"One minute after it buys, the price stands **{m:+.2f}¢** from what it paid" + (f" (likely range {lo:+.2f} to {hi:+.2f})" if k >= 30 else "") + f", over {k} checks.", ""]
     if EXTRA: out += EXTRA(rows)
     out += ["## Results", "", "| | Bets | Won | Needed to break even | Per contract | Profit |", "|---|---|---|---|---|---|"]
     out += [f"| {name} | {len(x)} | " + (f"{sum(map(ledger.right, x))/len(x):.1%} | {sum(float(r['cost']) for r in x)/len(x):.1%} | {per(x):+.1f}¢ | {cash(sum(float(r['pnl']) for r in x))} |" if x else "| | | |") for name, x in (("All", done), ("Only one side filled", one), ("Both sides filled", both))]
-    z = selling(rows)
+    z = compare(rows)
     if z["n"]: out += ["", "## Is selling better than holding?", "", f"Every finished bet since it can sell: {z['n']}. It cashed out {z['cashed']} and sold {z['cut']} early. Won, above, counts a sold bet as won if its side won in the end.", "", "| | Profit |", "|---|---|", f"| What it did | {cash(z['did'])} |", f"| Only selling at half, no cashout | {cash(z['stop'])} |", f"| Holding every bet to the end | {cash(z['hold'])} |"]
     out += ["", "## Would only selling at half have helped?", "", "On every bet so far, old and new: sell as soon as the price a buyer offers falls to half of what it paid, and pay the selling fee.", "", "| | Profit |", "|---|---|", f"| Hold to the end | {cash(sum(float(held(r)) for r in done)) if n else ''} |", f"| Stop at half the price | {cash(total('stop_pnl')) if n else ''} |", "",
             f"The stop would have sold {len(hit)} of {n} bets. {sum(map(ledger.right, hit))} of those went on to win." if n else "Nothing finished yet.", "", "## Latest bets", "", "| Time | Side | Minutes left | Fair | Paid | A minute later | Filled | Result | Profit | Only selling at half |", "|---|---|---|---|---|---|---|---|---|---|"]
