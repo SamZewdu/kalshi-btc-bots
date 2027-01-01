@@ -934,6 +934,34 @@ def test_real_bets_sell_only_when_main_does():
 def test_guide_says_when_main_sells():
     from bot import guide; c = load_config(); said = lambda on: guide.rules("main", {**c, "sell_early": dict(main_bot=on)})["steps"][-1][1]
     assert "it sells" in said(True) and "never sells early" in said(False)
+SELLS = dict(cash_out=1.205, sell_early=.5)
+def test_ev_selling_levels():
+    from bot import ev; net = lambda p: p-fee(p)
+    assert ev.cash_at(.5, 1.205) == .62 and all(net(ev.cash_at(c/100, 1.205)) >= 1.205*c/100 and net(ev.cash_at(c/100, 1.205)-.01) < 1.205*c/100 for c in range(10, 82))
+    assert ev.cash_at(.85, 1.205) == .99 and all(net(ev.cash_at(c/100, 1.205)) > c/100 for c in range(10, 91)) and net(ev.cash_at(.5, .2)) >= .5      # out of reach: 99 cents, and never at a loss
+    b = lambda bid, n=100: dict(up=[(.99, 5)], down=[(round(1-bid, 4), n)]); r = dict(side="up", cost=.5, contracts=10, exit="1.205/0.5")
+    assert [ev.sale(r, b(p), SELLS) for p in (.61, .62, .26, .25, .1)] == [None, pytest.approx(.62), None, pytest.approx(.25), pytest.approx(.1)]
+    assert ev.sale(r, b(.62, 9), SELLS) is None and ev.sale(r, dict(up=[], down=[]), SELLS) is None and ev.sale({**r, "exit": ""}, b(.7), SELLS) is None      # not enough buyers, none at all, and a bet from before it could sell
+    assert ev.sale(r, b(.9), dict(sell_early=.5)) is None and ev.sale(r, b(.1), dict(cash_out=1.205)) is None and ev.sale({**r, "side": "down"}, dict(up=[(.38, 50)], down=[]), SELLS) == pytest.approx(.62)
+    assert ev.exits(ev.settings({})) == "" and ev.levels({}) == "It holds every bet to the end." and "62¢" in ev.levels(SELLS) and "50%" in ev.levels(SELLS)
+def ev_bet(tmp_path, monkeypatch):
+    ev, d, rows, step, b = ev_world(tmp_path, monkeypatch); monkeypatch.setattr(ev, "settings", lambda c: {**ev.DEFAULTS, **SELLS}); step(0); step(6); step(8, trades=[(7, "up", .60, 200)]); assert rows[0]["contracts"] == 8.33 and rows[0]["exit"] == "1.205/0.5"; return ev, d, rows, step, b
+def test_ev_cashes_out_and_keeps_comparing(tmp_path, monkeypatch):
+    ev, d, rows, step, b = ev_bet(tmp_path, monkeypatch); step(10, book=b(.73, .74)); assert not rows[0]["result"]; p = ev.cash_at(.6, 1.205); assert step(12, book=b(p, p+.01)) == [rows[0]] and rows[0]["result"] == "sold" and rows[0]["sold_price"] == p
+    assert rows[0]["pnl"] == pytest.approx(8.33*(p-fee(p)-.6), abs=.01) and rows[0]["pnl"] >= .2*8.33*.6; sold = dict(rows[0]); ev.save(rows)
+    step(14, book=b(.28, .29)); step(16, trades=[(15, "up", .60, 500)]); assert len([r for r in rows if r["side"] == "up"]) == 1 and rows[0]["pnl"] == sold["pnl"] and rows[0]["sold_price"] == p and rows[0]["stop_price"] == .28      # sold once, no second bet on that side, and the half-price note goes on
+    monkeypatch.setattr(ev.feeds, "result", lambda t: ("no", "49900")); ev.settle(rows[:1]); r = rows[0]; assert r["result"] == "sold" and r["would"] == "lost" and r["hold_pnl"] == -5.0 and r["stop_pnl"] == pytest.approx(8.33*(.28-.6-fee(.28)), abs=.01)
+    z = ev.selling(rows[:1]); assert (z["n"], z["cashed"], z["cut"], z["did"], z["hold"]) == (1, 1, 0, r["pnl"], -5.0) and "It cashed out 1 and sold 0 early" in ev.PAGE.read_text()
+    from bot import view; x = [y for y in view.bets({})[0] if y["bot"] == "ev"]; assert len(x) == 1 and x[0]["result"] == "sold" and x[0]["sold"] == p and x[0]["pnl"] > 0 > x[0]["held"] and "Held to the end" in view.bets({})[1]["ev"]
+def test_ev_sells_at_half(tmp_path, monkeypatch):
+    ev, d, rows, step, b = ev_bet(tmp_path, monkeypatch); step(10, book=b(.31, .32)); assert not rows[0]["result"]; step(12, book=b(.30, .31)); r = rows[0]; assert r["result"] == "sold" and r["sold_price"] == r["stop_price"] == .30 and r["pnl"] == pytest.approx(8.33*(.3-.6-fee(.3)), abs=.01)
+    monkeypatch.setattr(ev.feeds, "result", lambda t: ("yes", "50100")); ev.settle(rows); assert r["stop_pnl"] == r["pnl"] and r["would"] == "won" and r["hold_pnl"] == pytest.approx(3.33, abs=.01)
+def test_ev_takes_its_offer_down_before_it_sells(tmp_path, monkeypatch):
+    ev, d, rows, step, b = ev_world(tmp_path, monkeypatch); monkeypatch.setattr(ev, "settings", lambda c: {**ev.DEFAULTS, **SELLS}); step(0); step(6); step(8, trades=[(7, "up", .60, 103)]); assert rows[0]["contracts"] == 3 and "up" in d.offers
+    step(10, book=b(.80, .81)); assert not rows[0]["result"]; step(14, book=b(.80, .81), trades=[(10.2, "up", .60, 2)]); assert rows[0]["result"] == "sold" and rows[0]["contracts"] == 5 and "up" not in d.offers
+def test_only_the_two_ev_bots_sell():
+    from bot import ev; from bot.ev_wide import wide; from bot.favorite import favorite; from bot.strategy import load_config
+    c = load_config(); assert ev.exits(ev.settings(c)) == wide.exits(wide.settings(c)) == "1.205/0.5" and favorite.exits(favorite.settings(c)) == ""
 def test_wide_ev_is_the_same_bot_further_under(tmp_path, monkeypatch):
     from bot import ev, view, real_money; from bot.ev_wide import wide, compare
     assert ev.RULE["edge"] == .005 and ev.RULE["keep"] == (.002, .02) and wide.RULE["edge"] == .025 and wide.RULE["keep"] == (.022, .04) and {k: v for k, v in wide.RULE.items() if k not in ("edge", "keep")} == {k: v for k, v in ev.RULE.items() if k not in ("edge", "keep")}

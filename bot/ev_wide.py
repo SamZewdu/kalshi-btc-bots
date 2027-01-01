@@ -9,7 +9,7 @@ wide.KEY, wide.TITLE, wide.CSV, wide.PAGE = "ev_wide_bot", "Wide EV bot", ROOT/"
 wide.RULE = {**ev.RULE, "edge": .025, "keep": tuple(round(x+.02, 3) for x in ev.RULE["keep"])}      # everything else is the same
 wide.CHOICES = [dict(name="Normal", does="Its settings are locked, so every bet tests the same rule.", past="On past markets, simpler offers 2¢ and 3¢ under the middle price lost between 0.8¢ and 1.9¢ a contract. Waiting out the jumps is the new part.")]
 
-def since(rows, first): return [r for r in rows if r["result"] and feeds.iso(r["entered"]) >= first]
+def since(rows, first): return [r for r in rows if not ledger.waiting(r) and feeds.iso(r["entered"]) >= first]
 
 def compare(a=None, b=None):
     """The two bots over the same time: from the first bet of the Wide one."""
@@ -17,7 +17,7 @@ def compare(a=None, b=None):
     if not b: return []
     first = min(feeds.iso(r["entered"]) for r in b); out = []
     for name, x in (("0.5¢ under (Positive EV bot)", since(a, first)), ("2.5¢ under (Wide EV bot)", since(b, first))):
-        n = sum(float(r["contracts"]) for r in x); k, m, lo, hi = ev.drift(x); out.append(dict(name=name, bets=len(x), won=sum(r["result"] == "won" for r in x), cents=100*sum(float(r["pnl"]) for r in x)/n if n else 0, profit=round(sum(float(r["pnl"]) for r in x), 2), checks=k, later=m, lo=lo, hi=hi))
+        n = sum(float(r["contracts"]) for r in x); k, m, lo, hi = ev.drift(x); out.append(dict(name=name, bets=len(x), won=sum(map(ledger.right, x)), cents=100*sum(float(r["pnl"]) for r in x)/n if n else 0, profit=round(sum(float(r["pnl"]) for r in x), 2), checks=k, later=m, lo=lo, hi=hi))
     return out
 
 def table(rows):

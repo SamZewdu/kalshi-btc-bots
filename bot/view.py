@@ -43,9 +43,9 @@ def bets(cfg=None):
     out += [bet("gold", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])) for r in ledger.read(gold.CSV)]
     out += [{**bet("winners", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])), "on_up": int(r["on_up"]), "on_down": int(r["on_down"])} for r in ledger.read(winners.CSV)]
     polys = polymain.bought(ledger.read(polymain.CSV)); out += [{**bet("poly", r, f(r["cost"]), f(r["contracts"]), r["pnl"], f(r["fee"])), "main_price": f(r["main_cost"]), "waited": f(r["waited"])} for r in polys]
-    evs, wides = ledger.read(ev.CSV), ledger.read(wide.CSV); out += [{**bet(k, r, f(r["cost"]), f(r["contracts"]), r["pnl"], 0), "fair": f(r["fair"]), "waited": f(r["waited"]), "later": f(r["later"]) if r["later"] else None, "paid": paid(r, "offered"), "part": .5} for k, x in (("ev", evs), ("wide", wides)) for r in x]
+    evs, wides = ledger.read(ev.CSV), ledger.read(wide.CSV); out += [{**bet(k, r, f(r["cost"]), f(r["contracts"]), r["pnl"], 0), "fair": f(r["fair"]), "waited": f(r["waited"]), "later": f(r["later"]) if r["later"] else None, "paid": paid(r, "offered"), "part": .5, "sells": bool(r.get("exit"))} for k, x in (("ev", evs), ("wide", wides)) for r in x]
     out += [{**bet("favorite", r, f(r["cost"]), f(r["contracts"]), r["pnl"], 0), "fair": f(r["fair"]), "waited": f(r["waited"]), "later": f(r["later"]) if r["later"] else None, "paid": paid(r, "offered")} for r in ledger.read(favorite.CSV)]
-    copy = [r for r in tests if r["test"] == "today" and r["result"]]; alone = lambda x, k="pnl", n="contracts", c="cost", part=1: accounts.replay([dict(at=feeds.iso(r.get("entered") or r.get("signal_at") or r["picked_at"]), end=close_of(r["ticker"]), paid=paid(r, n, c), pnl=f(r[k] or 0), part=part) for r in x], o)[1]["profit"]; cash = lambda v: f"{'-' if v < 0 else '+'}${abs(v):,.2f}"
+    copy = [r for r in tests if r["test"] == "today" and r["result"]]; alone = lambda x, k="pnl", n="contracts", c="cost", part=1: accounts.replay([dict(at=feeds.iso(r.get("entered") or r.get("signal_at") or r["picked_at"]), end=close_of(r["ticker"])-(60*f(r["sold_left"]) if k == "pnl" and r.get("sold_left") else 0), paid=paid(r, n, c), pnl=f(r[k] or 0), part=part) for r in x], o)[1]["profit"]; cash = lambda v: f"{'-' if v < 0 else '+'}${abs(v):,.2f}"
     versus = {"coinbase": f"Same rules on Robinhood's price: {cash(alone(copy))}", "late98": f"Late rule with no price limit: {cash(alone([r for r in copy if r['rule'] == 'late']))}",
               "limit": f"Buying at once on the same signals: {cash(alone([r for r in lim if r['result']], 'now_pnl', 'now_contracts', 'now_cost'))}", "dip": f"Buying all its picks at once: {cash(alone([r for r in dips if r['result']], 'now_pnl', '', ''))}"}
     known = {}
@@ -55,8 +55,9 @@ def bets(cfg=None):
         for b, s in zip(mine, scale): b.update({x: round(b[x]*s, 4) for x in ("contracts", "staked", "fee", "pnl", "held") if b[x] is not None})
     early = [b for b in out if b["bot"] == "main" and b["result"] == "sold" and b["would"]]
     if early: kept = sum(b["pnl"]-b["held"] for b in early); versus["main"] = f"Sold {len(early)} early. That made ${abs(kept):,.2f} {'more' if kept >= 0 else 'less'} than holding them"
-    if any(r["result"] for r in evs): versus["ev"] = f"With a stop at half the price: {cash(alone([r for r in evs if r['result']], 'stop_pnl', 'offered', part=.5))}"
-    if wides: same = since(evs, min(feeds.iso(r["entered"]) for r in wides)); versus["wide"] = f"The Positive EV bot in the same time: {cash(alone(same, 'pnl', 'offered', part=.5))} from {len(same)} bets"
+    for k, x in (("ev", evs), ("wide", wides)):
+        new = [r for r in x if r.get("exit") and not ledger.waiting(r)]; z = [{**r, "held": ev.held(r)} for r in new]; z and versus.update({k: f"Since it can sell, {len(z)} bets: {cash(alone(z, 'pnl', 'offered', part=.5))}. Held to the end: {cash(alone(z, 'held', 'offered', part=.5))}. Only selling at half: {cash(alone(z, 'stop_pnl', 'offered', part=.5))}"})
+    if wides and "wide" not in versus: same = since(evs, min(feeds.iso(r["entered"]) for r in wides)); versus["wide"] = f"The Positive EV bot in the same time: {cash(alone(same, 'pnl', 'offered', part=.5))} from {len(same)} bets"
     both = polymain.together(polys, ledger.read())
     if both: versus["poly"] = f"The Main bot on Kalshi, same bets: {cash(alone([t for _, t in both]))}"
     mids = [r["entered"] for r in tests if r["test"] == "middle"]
