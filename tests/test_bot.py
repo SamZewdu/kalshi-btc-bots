@@ -420,8 +420,8 @@ def test_the_sell_line_on_the_page_matches_the_real_rule():
     for _ in range(3000):
         first = R.randint(4, 11); looks = [[k-R.uniform(0, .02), R.uniform(-50, 300), 0] for k in range(first, R.randint(1, first-1), -1)]; left = round(looks[-1][0])-1
         if left < 1: continue
-        lead = R.uniform(-60, 200); far = stops.line(looks, left)
-        if abs(lead-far) > 1e-6: assert ("soon" in stops.judge(looks+[[left, lead, 0]])) == (lead < far)
+        lead = R.uniform(-60, 200); move = R.choice([None, 20, 60]); far = stops.line(looks, left, move); ahead = [lead/(move*left**.5)] if move else []
+        if abs(lead-far) > 1e-6: assert ("near" in stops.judge(looks+[[left, lead, 0]+ahead])) == (lead < far)
     assert stops.line([], 5) == 0      # before the first check it only sells past the target
 def test_trend_lines():
     from bot import trend; close = 1.8e9//900*900+900; now = close-420+30; n0 = int(now//60*60); rows = [(n0-60*i, 100-i-1, 100-i+2, 100-i, 2) for i in range(90)][::-1]      # up $1 a minute
@@ -929,7 +929,22 @@ def test_stop_ways():
     from bot import stops
     assert stops.worth([(.25, 5), (.30, 5)], 10) == pytest.approx(.725) and stops.worth([(.25, 5)], 10) is None
     assert stops.judge([[9, 60, .01], [8, 55, .02]]) == [] and stops.judge([[9, 60, .06], [8, 50, -.01]]) == ["zero"] and stops.judge([[9, 60, .04], [8, 50, -.01]]) == []
-    assert stops.judge([[9, 60, .01], [8, -1, -.3]]) == ["crossed", "soon"] and stops.judge([[9, 100, .01], [8, 40, -.1]]) == ["soon"] and stops.judge([[9, 100, .01], [8, 60, -.1]]) == [] and stops.judge([[9, 5, .01]]) == []
+    assert stops.judge([[9, 60, .01], [8, -1, -.3]]) == ["crossed", "soon", "near"] and stops.judge([[9, 100, .01], [8, 40, -.1]]) == ["soon", "near"] and stops.judge([[9, 100, .01], [8, 60, -.1]]) == [] and stops.judge([[9, 5, .01]]) == []
+def test_main_holds_while_far_ahead(tmp_path, monkeypatch):
+    from bot import stops, view
+    monkeypatch.setattr(stops, "CSV", tmp_path/"s.csv"); monkeypatch.setattr(stops, "PAGE", tmp_path/"s.md"); tick = "KXBTC15M-27JAN011930-30"; yes = dict(sell_early=dict(main_bot=True))
+    t = dict(dict.fromkeys(ledger.COLS, ""), ticker=tick, entered="2027-01-01T17:25:00-07:00", side="down", target=46807.23, cost=.971, contracts=10.3, fee=.0203); book = lambda bid: dict(down=[(bid+.01, 100)], up=[(1-bid, 100)])
+    def play(move, last=132.99):      # the real bet of 1 Jan: $133 ahead with 2 minutes left, and closing in by $156 a minute
+        r = stops.new(t)
+        for left, lead, bid in ((3.99, 449.39, .99), (2.99, 296.79, .984), (1.97, last, .954)): assert stops.look(r, left, 46807.23-lead, book(bid), move)
+        stops.save([r]); monkeypatch.setattr(stops.time, "time", lambda: view.close_of(tick)-60*1.95); return r, stops.sale(yes, t)
+    r, x = play(79); assert x is None and r["soon_sold"] == .954 and r["near_sold"] == ""      # 1.2 normal moves ahead: it holds, the old rule sold
+    r, x = play(79, 40); assert x["price"] == .954 and r["near_sold"] == .954      # 0.36 normal moves: it sells
+    assert play(None)[1]["price"] == .954      # without a normal move it sells like before
+def test_old_bets_in_the_stop_test_keep_what_main_did(tmp_path, monkeypatch):
+    from bot import stops; f = tmp_path/"s.csv"; monkeypatch.setattr(stops, "CSV", f); monkeypatch.setattr(stops, "PAGE", tmp_path/"s.md"); old = [c for c in stops.COLS if not c.startswith("near")]
+    f.write_text(",".join(old)+"\n"+",".join({"ticker": "A", "entered": "2026-12-30T10:00:00-07:00", "side": "up", "cost": ".8", "contracts": "10", "fee": ".1", "soon_left": "3", "soon_sold": ".6", "soon_pnl": "-2.2", "result": "won", "hold_pnl": "1.9"}.get(c, "") for c in old)+"\n")
+    s = {w["key"]: w for w in stops.summary()["ways"]}; assert s["near"]["profit"] == s["soon"]["profit"] == -2.2 and s["near"]["sold"] == 1 and s["hold"]["profit"] == 1.9; stops.save(stops.read()); assert stops.read()[0]["near_sold"] == ".6"
 def test_stop_test_follows_main_and_sells_nothing(tmp_path, monkeypatch):
     from bot import stops
     monkeypatch.setattr(stops, "CSV", tmp_path/"s.csv"); monkeypatch.setattr(stops, "PAGE", tmp_path/"s.md")
@@ -956,7 +971,7 @@ def test_real_bets_sell_only_when_their_bot_does():
     assert code["real_money.py"].count("_s.post(") == 2 and code["real_money.py"].count("_transfer(") == 2 and code["real_money.py"].count("_send(") == 3 and "import real_money" not in code["stops.py"] and "real_money.s" not in code["stops.py"]
 def test_guide_says_when_main_sells():
     from bot import guide; c = load_config(); said = lambda on: guide.rules("main", {**c, "sell_early": dict(main_bot=on)})["steps"][-1][1]
-    assert "it sells" in said(True) and "never sells early" in said(False)
+    assert "it sells" in said(True) and "far ahead" in said(True) and "never sells early" in said(False)
 BOTH = dict(cash=dict(on=True, at=1.205), early=dict(on=True, at=.5))
 def bids(p, n=100): return dict(up=[(.99, 5)], down=[(round(1-p, 4), n)])
 def test_selling_levels():

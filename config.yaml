@@ -116,7 +116,7 @@ polymarket_bot:             # makes the Main bot's bets on Polymarket US, at the
   fee_rate: 0.0695          # what Polymarket charges bots: this x price x (1 - price) a contract. Tapping in its app costs 0.11
 
 # Every bot also has two selling switches, cash out and sell early. Those are on its card at http://localhost:8777, not in this file
-sell_early:                 # sell when Bitcoin is on course to cross the target within a minute, going by its speed over the past 3 minutes
+sell_early:                 # sell when Bitcoin is on course to cross the target within a minute, going by its speed over the past 3 minutes. It holds while Bitcoin is far ahead for the time left
   main_bot: true            # false = the Main bot holds to the end. Real bets that copy the Main bot sell when it sells
 
 stop_test:                  # compares three ways of selling early with holding, on the Main bot's bets. It decides nothing by itself
