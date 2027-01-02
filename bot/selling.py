@@ -73,7 +73,7 @@ def books():
     """{bot: its bets, with the names used here}. An offer counts once it's known how much of it was bought."""
     from . import chance, dip, every, gold, limit, predict, side, solo, solofilter, winners; from .favorite import favorite
     tests = lambda k: [r for r in ledger.read(side.CSV) if r["test"] == k]; lim = lambda: [{**r, "entered": r["signal_at"], "cost": r["limit_price"], "contracts": r["filled"], "pnl": r["limit_pnl"], "fee": 0} for r in ledger.read(limit.CSV) if r["seconds_to_fill"] and float(r["filled"] or 0) > 0]
-    return dict(chance=lambda: ledger.read(chance.TRADES), coinbase=lambda: tests("coinbase"), late98=lambda: tests("late98"), middle=lambda: tests("middle"), limit=lim, dip=lambda: [r for r in ledger.read(dip.CSV) if r["entered"]], solo=lambda: ledger.read(solo.CSV), filter=lambda: ledger.read(solofilter.CSV), predict=lambda: ledger.read(predict.CSV), every=lambda: ledger.read(every.CSV), gold=lambda: ledger.read(gold.CSV), winners=lambda: ledger.read(winners.CSV), favorite=lambda: ledger.read(favorite.CSV))
+    return dict(chance=lambda: ledger.read(chance.TRADES), coinbase=lambda: tests("coinbase"), middle=lambda: tests("middle"), limit=lim, dip=lambda: [r for r in ledger.read(dip.CSV) if r["entered"]], solo=lambda: ledger.read(solo.CSV), filter=lambda: ledger.read(solofilter.CSV), predict=lambda: ledger.read(predict.CSV), every=lambda: ledger.read(every.CSV), gold=lambda: ledger.read(gold.CSV), winners=lambda: ledger.read(winners.CSV), favorite=lambda: ledger.read(favorite.CSV))
 
 key = lambda bot, r: (bot, r["ticker"], r["side"])
 def sold(): return {key(r["bot"], r): r for r in ledger.read(CSV)}

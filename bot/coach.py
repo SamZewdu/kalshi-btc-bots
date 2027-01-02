@@ -2,18 +2,17 @@
 
 What counts as proof was fixed on 30 Dec 2026, before any result was in, and tried on the past year (study/coach_test.py). Decisions are made once a month, because deciding every day would find luck.
 - The Chance bot learns again from the past six months, every month. On past markets its model went stale without that.
-- The sliders of the Chance bot, the Dip bot and Late at 98¢ move by themselves when another setting has the proof.
+- The sliders of the Chance bot and the Dip bot move by themselves when another setting has the proof.
 - The Main bot, and any bot that real bets are following, is never changed here. It only gets a suggestion, and the owner decides.
 Every other bot is locked or is there to be compared, so it stays the same. Changes, suggestions and "no change" all go into data/changes.csv."""
 import csv, copy, datetime as dt, json, math, threading, time, numpy as np, pandas as pd
-from . import chance, dip, eager, ledger, real_money, side
+from . import chance, dip, eager, ledger, real_money
 from .strategy import ROOT, fee, load_config
 LOG, STATE, PAGE, PAST, BASE = ROOT/"data"/"changes.csv", ROOT/"data"/"coach.json", ROOT/"vault"/"Bot updates.md", ROOT/"bot"/"coach_past.json", ROOT/"bot"/"chance_past.npz"
 COLS = ["at", "bot", "kind", "what", "why"]      # kind: changed, idea or same
 DAYS, BETS, NEW, ALL, MAIN, HANDS_OFF, MARKETS = 30, 100, 1., 2., 3., 30, 24      # MARKETS: a day with fewer than this doesn't count, because the Mac was mostly asleep
-MOVES, NAMES = ("chance", "dip", "late98"), dict(main="Main bot", chance="Chance bot", dip="Dip bot", late98="Late at 98¢ or less")
-IDEAS = {"early 10 to 8": ("Early rule with 10 to 8 minutes left", "main_rule", dict(max_minutes_left=10)), "early 11 to 5": ("Early rule with 11 to 5 minutes left", "main_rule", dict(min_minutes_left=5)), "late from 6": ("Late rule from 6 minutes left", "late_rule", dict(max_minutes_left=6)),
-         "late at 98": ("Late rule only at 98¢ or less", "late_rule", dict(most=.98)), "no late": ("No late rule", "late_rule", dict(enabled=False))}
+MOVES, NAMES = ("chance", "dip"), dict(main="Main bot", chance="Chance bot", dip="Dip bot")
+IDEAS = {"early 10 to 8": ("Early rule with 10 to 8 minutes left", "main_rule", dict(max_minutes_left=10)), "early 11 to 5": ("Early rule with 11 to 5 minutes left", "main_rule", dict(min_minutes_left=5))}      # no ideas for near-certain bets: the owner doesn't want any that risk a lot to win a little
 _lock, _now = threading.Lock(), {}
 
 # ---- what each setting would have done
@@ -47,9 +46,8 @@ def play(bot, d, cfg, how):
     if bot == "chance":
         o = eager.edge(chance.settings(cfg), level); p = np.where(d.up, d.chance, 1-d.chance); x = d[(p-d.cost-fee(d.cost) >= o["min_edge_cents"]/100) & (100*d.cost > o["min_price_cents"])]
     else:
-        c = eager.rules(side.LATE_ONLY if bot == "late98" else cfg, bot, level)
+        c = eager.rules(cfg, bot, level)
         if how in IDEAS: _, part, new = IDEAS[how]; c[part].update(new)
-        if bot == "late98": c["late_rule"]["most"] = .98
         if bot == "dip": c["late_rule"]["enabled"] = False
         x = d[rule(d, c["main_rule"]) | rule(d, c["late_rule"], True)]
     x = x.drop_duplicates("ticker")
@@ -86,8 +84,8 @@ def past(cfg):
     """How every setting did on the past year. Only counts while the rules it was measured with are still the ones in use."""
     try: p = json.loads(PAST.read_text())
     except (OSError, ValueError): return {}
-    same = [cfg["main_rule"], cfg["late_rule"]] == p["with"]["rules"]; ok = dict(main=same, dip=same and {k: v for k, v in dip.settings(cfg).items() if k != "enabled"} == p["with"]["dip"], chance=chance.settings(cfg)["min_edge_cents"] == p["with"]["edge"], late98=True)
-    return {k: v for k, v in p["bots"].items() if ok[k]}
+    same = [cfg["main_rule"], cfg["late_rule"]] == p["with"]["rules"]; ok = dict(main=same, dip=cfg["main_rule"] == p["with"]["rules"][0] and {k: v for k, v in dip.settings(cfg).items() if k != "enabled"} == p["with"]["dip"], chance=chance.settings(cfg)["min_edge_cents"] == p["with"]["edge"])
+    return {k: v for k, v in p["bots"].items() if ok.get(k)}
 
 # ---- the Chance bot learns again
 

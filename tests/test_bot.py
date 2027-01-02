@@ -7,7 +7,7 @@ def _own_files(tmp_path, monkeypatch):      # so the tests don't depend on, or c
     monkeypatch.setattr(eager, "FILE", tmp_path/"eager.json"); ai._mind.clear()
     for k, f in dict(LOG="ai_log.csv", SIGNS="signs.csv", WAITING="ai_waiting.json", PAGE="AI.md").items(): monkeypatch.setattr(ai, k, tmp_path/f)
 C = load_config(); C["main_rule"].update(min_minutes_left=8, max_minutes_left=11, min_multiplier=1.2, min_gap_dollars=100)
-C["late_rule"].update(min_minutes_left=1, max_minutes_left=5, max_multiplier=1.2, min_gap_dollars=300); C["price"]["robinhood_offset"] = 0; C["main_rule"]["min_gap_moves"] = C["late_rule"]["min_gap_moves"] = 0      # so the tests don't depend on your settings
+C["late_rule"].update(enabled=True, min_minutes_left=1, max_minutes_left=5, max_multiplier=1.2, min_gap_dollars=300); C["price"]["robinhood_offset"] = 0; C["main_rule"]["min_gap_moves"] = C["late_rule"]["min_gap_moves"] = 0      # so the tests don't depend on your settings
 C["money"].update(dollars_per_trade=10, max_loss_per_day=50, max_trades_per_day=3)
 def go(gap, left, up=.7, down=.3): return decide(C, 50000+gap, 50000, left, up, down)[:2]
 def gold_line(now, target=3500, gap=6., step=.8): return [[now-3600+i, target+gap+(step if (i//60) % 2 else 0)] for i in range(3601)]
@@ -66,7 +66,7 @@ def test_winners_bets_once_and_settles(tmp_path, monkeypatch):
     monkeypatch.setattr(feeds, "result", lambda t: ("no", 49990)); w.settle(rows); assert rows[0]["result"] == "won" and rows[0]["pnl"] > 14 and "| 1 | 100.0%" in w.PAGE.read_text()
 def test_every_bot_has_a_guide_that_follows_its_settings():
     from bot import guide, view
-    cfg = load_config(); cfg["main_rule"].update(min_minutes_left=8, max_minutes_left=11, min_multiplier=1.2, min_gap_dollars=0, min_gap_moves=1); text = lambda g: " ".join([g["idea"], g["example"], g["know"], *(x for s in g["steps"] for x in s)])
+    cfg = load_config(); cfg["late_rule"]["enabled"] = True; cfg["main_rule"].update(min_minutes_left=8, max_minutes_left=11, min_multiplier=1.2, min_gap_dollars=0, min_gap_moves=1); text = lambda g: " ".join([g["idea"], g["example"], g["know"], *(x for s in g["steps"] for x in s)])
     for k, _, _ in view.BOTS:
         for n in range(5) if k in eager.BOTS else [None]: g = guide.rules(k, cfg, n); assert g["windows"] and len(g["steps"]) >= 3 and "nan" not in text(g) and "None" not in text(g)
     at = lambda n, k="main": text(guide.rules(k, cfg, n)); assert "gap of $60." in at(2) and "at least 1 normal move," in at(2) and "gap of $30." in at(4) and "0.5 normal moves" in at(4) and "$150" in at(4) and "$450" in at(0)
@@ -78,6 +78,21 @@ def test_main():
     assert go(99, 10) == (None, None); assert go(120, 7.9) == (None, None); assert go(120, 11.1) == (None, None)
     assert go(500, 10, .84) == (None, None)            # below 1.2x, too early for the late rule
 def test_high_multiplier_alone_is_not_enough(): assert go(20, 10, .5) == (None, None)
+def test_main_never_buys_below_its_lowest_multiplier():
+    """Sam, 1 Jan 2027: 1.2x is the lowest the Main bot, and real bets that copy it, may buy at."""
+    from bot import eager, real_money as rm, guide; c = load_config(); assert c["main_rule"]["min_multiplier"] == 1.2
+    got = [(k/1000, left) for level in range(5) for gap in (20, 90, 310, 900) for left in (.5, 1, 2, 4, 5, 6, 8, 9.5, 11, 13) for k in range(600, 1000, 3) if decide(eager.rules(c, "main", level), 50000+gap+c["price"]["robinhood_offset"], 50000, left, k/1000, 1-k/1000, 10)[0]]
+    assert got and min(1/p for p, _ in got) > 1.2 and all(8 <= left <= 11 for _, left in got) and float(rm.best_offer(.833, "main", c, dict(max_worse_cents=5), "main")) <= 1/1.2
+    assert guide.rules("main", c)["windows"] == [[11, 8]] and "nearly always win" not in str(guide.rules("main", c)) and "changed since" not in eager.choices("main", c)[2]["past"]+eager.choices("dip", c)[2]["past"]
+def test_page_says_what_late_bets_do_to_the_win_rate(monkeypatch):
+    from bot import view; row = lambda i, rule, cost, res: {**dict.fromkeys(ledger.COLS, ""), **dict(ticker=f"KXBTC15M-26DEC29{i:02d}45-45", entered=f"2026-12-29T{i:02d}:35:00-05:00", side="up", rule=rule, cost=cost, contracts=10, fee=.1, gap=60, minutes_left=9, result=res, pnl=1)}; real = ledger.read
+    rows = [row(1, "main", .8, "won"), row(2, "main", .8, "lost"), row(3, "late", .99, "won")]; monkeypatch.setattr(ledger, "read", lambda p=None: rows if p is None else []); said = lambda: view.bets(load_config())[1].get("main", "")
+    assert "1 of these were late bets" in said() and "Without them it won 50% of 2" in said(); rows.pop(); assert "late" not in said()
+def test_late_at_98_is_shut_down_but_its_bets_are_kept(monkeypatch, tmp_path):
+    from bot import coach, eager, real_money as rm, selling, side, view; c = load_config(); gone = lambda x: "late98" not in x
+    assert gone(side.switched_on(c)) and gone([k for k, *_ in view.BOTS]) and gone(rm.BOTS) and gone(eager.BOTS) and gone(coach.MOVES) and gone(selling.books()) and not [k for k in coach.IDEAS if "late" in k]
+    old = dict(ticker="KXBTC15M-26DEC291745-45", test="late98", cost=.97, contracts=10, pnl=.3, fee=.02, result="won", side="up", entered="2026-12-29T17:41:00-05:00", gap=310, minutes_left=4, rule="late"); read = ledger.read; monkeypatch.setattr(ledger, "read", lambda p=None: [old] if p and p.name == "rule_tests.csv" else [])
+    assert view.bets(c)[0] == [] and "late98" in side.TESTS
 def test_late():
     assert go(300, 4, .97) == ("up", "late"); assert go(299, 4, .97) == (None, None); assert go(300, 5.1, .97) == (None, None)
     assert go(300, .5, .97) == (None, None); assert go(300, 4, .7) == (None, None)
@@ -264,7 +279,7 @@ def test_stuck_exchange(monkeypatch):
     m = dict(sources=dict(bullish=[[1, 5], [2, 6], [3, 7], [4, 7], [5, 7]])); view.cut_flat(m, "bullish"); assert m["sources"]["bullish"] == [[1, 5], [2, 6], [3, 7]]; view.cut_flat(m, "bullish"); assert len(m["sources"]["bullish"]) == 3
 def test_eager_setting():
     """Unreadable or odd settings count as Normal, and only a real bot and setting can be saved."""
-    assert set(eager.levels().values()) == {2}; eager.save("main", 4); assert eager.levels() == dict(main=4, chance=2, coinbase=2, late98=2, limit=2, dip=2, middle=2) and eager.name("main") == "Very eager" and eager.name("today") == "Normal"
+    assert set(eager.levels().values()) == {2}; eager.save("main", 4); assert eager.levels() == dict(main=4, chance=2, coinbase=2, limit=2, dip=2, middle=2) and eager.name("main") == "Very eager" and eager.name("today") == "Normal"
     for bot, level in (("main", 5), ("main", -1), ("main", True), ("main", "4"), ("main", 1.0), ("today", 3), ("../x", 3)):
         with pytest.raises(ValueError): eager.save(bot, level)
     for bad in ("[1]", "{", "3", '{"main": 9, "limit": "4", "chance": 1}'): eager.FILE.write_text(bad); assert eager.levels()["main"] == 2 and eager.levels()["limit"] == 2
@@ -278,7 +293,7 @@ def test_eager_reaches_every_bot(monkeypatch):
     from bot import side, chance, limit, feeds
     p = lambda t, gap, left=9, c=.75: side.pick(t, dict(robinhood=50000+gap, coinbase=50000+gap), 50000, left, (13, c), (13, round(1-c, 4)), 20); assert p("coinbase", 45) is None
     eager.save("coinbase", 3); r = p("coinbase", 46); assert r["eager"] == "Eager" and r["need"] == 45 and p("coinbase", 44) is None and p("today", 46) is None and p("today", 61)["eager"] == "Normal"      # the yardstick never moves
-    eager.save("late98", 4); assert p("late98", 151, 4, .97)["need"] == 150 and p("late98", 151, 4, .985) is None
+    eager.save("coinbase", 4); assert p("coinbase", 151, 4, .97)["need"] == 150
     assert eager.edge(O())["min_edge_cents"] == 2; eager.save("chance", 4); assert eager.edge(O())["min_edge_cents"] == 1; eager.save("chance", 0); assert eager.edge(O())["min_edge_cents"] == 3
     monkeypatch.setattr(feeds, "robinhood", lambda: (50046, __import__("time").time())); monkeypatch.setattr(feeds, "book", lambda t: dict(up=[(.75, 1000)], down=[(.26, 1000)])); mk = dict(ticker="X", close_ts=__import__("time").time()+540, target=50000, move=20)
     assert limit.signal(eager.rules(limit.test_config(C), "limit"), mk) is None; eager.save("limit", 3); r = limit.signal(eager.rules(limit.test_config(C), "limit"), mk); assert r["eager"] == "Eager" and r["limit_price"] == .74
@@ -291,7 +306,7 @@ def test_page_agrees_with_every_bot(monkeypatch, tmp_path):
         b = dict(up=[(up, 5000)], down=[(round(1.01-up, 4), 5000)]); now = 1e9; m = dict(ticker="X", target=50000, close=now+left*60, move=move); s = view.signals(cfg, m, (rh, 1), (cb, 1), b, now, (md, 1)); u, d = paper.fill(b["up"], 10), paper.fill(b["down"], 10)
         o = eager.edge(chance.settings(cfg)); z = strategy.moves(cb-50000, move, left)*(1 if cb > 50000 else -1); mid = (up+1-b["down"][0][0])/2
         bots = dict(main=decide(eager.rules(cfg, "main"), rh, 50000, left, u[1], d[1], move)[0], limit=decide(eager.rules(limit.test_config(cfg), "limit"), rh, 50000, left, u[1], d[1], move)[0], chance=chance.choose(chance.chance(z, left, mid, chance.weights()), cb-50000, u, d, o)[0] if .75 <= left <= 14 else None)
-        for t in ("coinbase", "late98", "middle"): r = side.pick(t, dict(robinhood=rh, coinbase=cb, middle=md), 50000, left, u, d, move); bots[t] = r and r["side"]
+        for t in ("coinbase", "middle"): r = side.pick(t, dict(robinhood=rh, coinbase=cb, middle=md), 50000, left, u, d, move); bots[t] = r and r["side"]
         for k, buys in bots.items(): assert (s[k]["state"] == "buy") == bool(buys) and (not buys or s[k]["side"] == buys), (k, left, gap, up, move); seen[k] = seen.get(k, 0)+bool(buys)
     assert min(seen.values()) >= 15, seen
 def test_hidden_bots_keep_running_and_real_bets_stay_in_sight(monkeypatch):
@@ -747,10 +762,10 @@ def test_real_follows_only_the_chosen_bot(real, monkeypatch):
     assert got == ["solo"]; assert rm.press(dict(do="follow", bot="main"))["follows"] == "main" and "error" in rm.press(dict(do="follow", bot="limit"))
     for b in rm.BOTS: rm.follow(b, main_bet())
     assert got == ["solo", "main"]; code = "".join((rm.ROOT/"bot"/f"{f}.py").read_text() for f in ("paper", "solo", "chance", "side", "dip", "predict"))
-    assert set(re.findall(r'real_money.follow\("(\w+)"', code)) | {"coinbase", "late98", "middle"} == set(rm.BOTS) and 'real_money.follow(r["test"], r)' in code
+    assert set(re.findall(r'real_money.follow\("(\w+)"', code)) | {"coinbase", "middle"} == set(rm.BOTS) and 'real_money.follow(r["test"], r)' in code
 def test_real_never_pays_more_than_the_bots_rule(real):
     rm = real.rm; o = rm.settings(real.cfg); p = lambda bot, rule, cost: float(rm.best_offer(cost, rule, real.cfg, o, bot))
-    assert p("solo", "solo", .83) == .83 and p("coinbase", "main", .83) == .83 and p("late98", "late", .978) == .98 and p("chance", "chance", .9) == .91 and p("predict", "predict", .4) == .41 and p("dip", "main", .7) == .71
+    assert p("solo", "solo", .83) == .83 and p("coinbase", "main", .83) == .83 and p("chance", "chance", .9) == .91 and p("predict", "predict", .4) == .41 and p("dip", "main", .7) == .71
 def balance(real, cash, open_=0): real.on["/portfolio/balance"] = (200, dict(balance_dollars=str(cash), portfolio_value_dollars=str(open_), balance_breakdown=[dict(exchange_index=2, balance=str(cash))]))
 def test_real_dollars_stay_until_percentages_are_saved(real):
     rm = real.rm; s = rm.state(); assert (s["stake"], s["stop"], s["percent"]) == (10, 25, None); (rm.DIR/"amount.json").write_text('{"dollars": 5}'); s = rm.state(); assert (s["stake"], s["stop"], s["percent"]) == (5, 25, None) and s["on"]
@@ -1061,17 +1076,17 @@ def coach_world(monkeypatch, tmp_path, days, better, now="Normal"):
     def table(bot, d, cfg, days=None): return dict(days=D, bets={k: 9*len(D) for k in coach.options(bot, None)}, usd={k: np.repeat(r.normal(3 if k == better else 0, 3, (len(D), 1)), 2, 1) for k in coach.options(bot, None)})
     monkeypatch.setattr(coach, "table", table); monkeypatch.setattr(coach, "past", lambda cfg: {}); monkeypatch.setattr(coach, "fresh", lambda: pd.DataFrame(dict(a=[1]))); return coach, eager
 def test_coach_changes_only_with_proof(monkeypatch, tmp_path):
-    """It decides once a month, needs enough days, moves only its own three sliders, and leaves the Main bot to Sam."""
+    """It decides once a month, needs enough days, moves only its own two sliders, and leaves the Main bot to Sam."""
     coach, eager = coach_world(monkeypatch, tmp_path, 40, "Careful"); day = dt.date
     v = {r["bot"]: r["verdict"] for r in coach.review(day(2026, 12, 30))}; assert "start of next month" in v["dip"] and v["main"] == "Suggested to you" and not coach.LOG.exists() and set(eager.levels().values()) == {2}
-    coach.review(day(2027, 1, 1)); log = ledger.read(coach.LOG); L = eager.levels(); assert [L[k] for k in ("chance", "dip", "late98")] == [1, 1, 1] and [L[k] for k in ("main", "coinbase", "middle", "limit")] == [2]*4
-    assert [(r["bot"], r["kind"]) for r in log] == [("chance", "changed"), ("main", "idea"), ("chance", "changed"), ("dip", "changed"), ("late98", "changed")] and "Bot updates" in coach.PAGE.read_text() and "nan" not in coach.PAGE.read_text()
-    coach.review(day(2027, 1, 2)); assert len(ledger.read(coach.LOG)) == 5 and coach.known()["next"] == "2027-02-01" and len(coach.known()["rows"]) == 4
+    coach.review(day(2027, 1, 1)); log = ledger.read(coach.LOG); L = eager.levels(); assert [L[k] for k in ("chance", "dip")] == [1, 1] and [L[k] for k in ("main", "coinbase", "middle", "limit")] == [2]*4
+    assert [(r["bot"], r["kind"]) for r in log] == [("chance", "changed"), ("main", "idea"), ("chance", "changed"), ("dip", "changed")] and "Bot updates" in coach.PAGE.read_text() and "nan" not in coach.PAGE.read_text()
+    coach.review(day(2027, 1, 2)); assert len(ledger.read(coach.LOG)) == 4 and coach.known()["next"] == "2027-02-01" and len(coach.known()["rows"]) == 3
 def test_coach_waits_and_keeps_off(monkeypatch, tmp_path):
     """Too few days, a slider the owner moved, or a bot that real bets follow: no change."""
     coach, eager = coach_world(monkeypatch, tmp_path, 29, "Careful"); coach.review(dt.date(2026, 12, 30)); v = coach.review(dt.date(2027, 1, 1)); assert set(eager.levels().values()) == {2} and all("Too early: 29 of 30 days" in r["verdict"] for r in v) and [r["kind"] for r in ledger.read(coach.LOG)] == ["changed", "same"]
     (tmp_path/"b").mkdir(); coach, eager = coach_world(monkeypatch, tmp_path/"b", 40, "Careful"); coach.review(dt.date(2026, 12, 20)); eager.save("dip", 3); coach.review(dt.date(2026, 12, 30)); monkeypatch.setattr(coach, "real", lambda b: b == "chance"); coach.review(dt.date(2027, 1, 1)); L = eager.levels()
-    assert L["dip"] == 3 and L["chance"] == 2 and L["late98"] == 1 and not coach.chance.LEARNED.exists(); coach.review(dt.date(2027, 2, 1)); assert eager.levels()["dip"] == 1 and eager.levels()["chance"] == 2
+    assert L["dip"] == 3 and L["chance"] == 2 and not coach.chance.LEARNED.exists(); coach.review(dt.date(2027, 2, 1)); assert eager.levels()["dip"] == 1 and eager.levels()["chance"] == 2
 def test_coach_relearn(monkeypatch, tmp_path):
     """The monthly refresh stays close to the model it replaces, uses new looks, and a broken file falls back to the first model."""
     from bot import coach, chance; import csv, json
@@ -1082,15 +1097,14 @@ def test_coach_relearn(monkeypatch, tmp_path):
     for bad in ("{", '{"weights": [1]}', '{"weights": null}', '{"weights": [1,2,3,4,5,6,"x"]}'): chance.LEARNED.write_text(bad); assert chance.weights() == first
 def test_coach_play_matches_the_bots(monkeypatch, tmp_path):
     """What a setting would have done is worked out with the bots' own rules."""
-    from bot import coach, eager, chance, side; import random, pandas as pd; from bot.strategy import decide, moves; r = random.Random(4); cfg = load_config(); rows = []
+    from bot import coach, eager, chance, side; import random, pandas as pd; from bot.strategy import decide, moves; r = random.Random(4); cfg = load_config(); cfg["late_rule"]["enabled"] = True; rows = []
     for i in range(1500): up = round(r.uniform(.03, .97), 2); rows.append(dict(ticker=f"T{i}", day="d", left=(k := r.randint(1, 14)), exact=float(k), gap=r.choice([1, -1])*r.uniform(1, 500), move=r.uniform(10, 60), up_cost=up, down_cost=round(1.01-up, 2), yes=r.random() < .5, chance=min(.99, max(.01, up+r.uniform(-.1, .1)))))
     d = coach.tidy(pd.DataFrame(rows)); T = lambda bot, how: len(coach.play(bot, d, cfg, how)); cfg["price"]["robinhood_offset"] = 0
     for lv in range(5):
-        c = eager.rules(cfg, "main", lv); l = eager.rules(side.LATE_ONLY, "late98", lv); o = eager.edge(chance.settings(cfg), lv); say = lambda c, x: decide(c, 1e5+x["gap"], 1e5, x["exact"], x["up_cost"], x["down_cost"], x["move"])[0]
+        c = eager.rules(cfg, "main", lv); o = eager.edge(chance.settings(cfg), lv); say = lambda c, x: decide(c, 1e5+x["gap"], 1e5, x["exact"], x["up_cost"], x["down_cost"], x["move"])[0]
         edge = [r for r in rows if r["exact"] >= 1 and say(c, r)]; assert abs(T("main", lv)-len(edge)) == 0 and T("chance", lv) == sum(chance.choose(x["chance"], x["gap"], (1, x["up_cost"]), (1, x["down_cost"]), o)[0] is not None for x in rows)
-        assert abs(T("late98", lv)-sum(bool(say(l, x)) and (x["up_cost"] if x["gap"] > 0 else x["down_cost"]) <= .98 for x in rows)) == 0
     monkeypatch.setattr(chance, "LEARNED", tmp_path/"l.json"); assert [a for a, _ in coach.models()] == [""]; chance.LEARNED.write_text('{"history": [["2027-01-01", [1]], ["2027-02-01", [2]]]}'); assert [a for a, _ in coach.models()] == ["2027-02-01", "2027-01-01", ""]
-    assert T("main", "no late") < T("main", 2) < T("main", "early 11 to 5")
+    assert T("main", "early 10 to 8") < T("main", 2) < T("main", "early 11 to 5")
 def test_favorite_waits_at_the_best_price():
     from bot import ev, real_money; from bot.favorite import favorite as fav, Desk
     T, o = 1_800_000_000., dict(dollars_per_trade=10); mk = dict(ticker="KXBTC15M-26DEC291745-45", target=50000, close_ts=T+600, move=20); B = lambda bid, n=100: dict(up=[(round(bid+.01, 2), 300)], down=[(round(1-bid, 2), n)])

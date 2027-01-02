@@ -1,49 +1,49 @@
 {
  "main": [
   {
-   "n": 457,
-   "per_day": 2.52,
-   "won": 0.954,
-   "needed": 0.9466,
-   "cents": 0.75,
-   "lo": -1.25,
-   "hi": 2.58
+   "n": 116,
+   "per_day": 0.64,
+   "won": 0.8276,
+   "needed": 0.8099,
+   "cents": 1.76,
+   "lo": -6.21,
+   "hi": 8.35
   },
   {
-   "n": 979,
-   "per_day": 5.41,
-   "won": 0.9305,
-   "needed": 0.9132,
-   "cents": 1.74,
-   "lo": 0.01,
-   "hi": 3.39
+   "n": 421,
+   "per_day": 2.33,
+   "won": 0.8432,
+   "needed": 0.809,
+   "cents": 3.42,
+   "lo": -0.66,
+   "hi": 7.11
   },
   {
-   "n": 2426,
-   "per_day": 13.4,
-   "won": 0.8945,
-   "needed": 0.877,
-   "cents": 1.75,
-   "lo": 0.48,
-   "hi": 2.89
+   "n": 1497,
+   "per_day": 8.27,
+   "won": 0.8303,
+   "needed": 0.8072,
+   "cents": 2.32,
+   "lo": 0.3,
+   "hi": 4.15
   },
   {
-   "n": 6270,
-   "per_day": 34.64,
-   "won": 0.8435,
-   "needed": 0.8401,
-   "cents": 0.35,
-   "lo": -0.55,
-   "hi": 1.26
+   "n": 4830,
+   "per_day": 26.69,
+   "won": 0.799,
+   "needed": 0.7966,
+   "cents": 0.24,
+   "lo": -0.92,
+   "hi": 1.41
   },
   {
-   "n": 11782,
-   "per_day": 65.09,
-   "won": 0.7953,
-   "needed": 0.7985,
-   "cents": -0.32,
-   "lo": -1.01,
-   "hi": 0.38
+   "n": 10073,
+   "per_day": 55.65,
+   "won": 0.7638,
+   "needed": 0.7679,
+   "cents": -0.4,
+   "lo": -1.22,
+   "hi": 0.44
   }
  ],
  "coinbase": [
@@ -262,7 +262,7 @@
     "min_gap_moves": 1
    },
    {
-    "enabled": true,
+    "enabled": false,
     "max_multiplier": 1.2,
     "min_gap_dollars": 300,
     "min_gap_moves": 1,

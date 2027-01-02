@@ -32,7 +32,7 @@ COLS = ["id", "bot", "ticker", "entered", "rule", "side", "bot_cost", "limit", "
 DEFAULTS = dict(max_worse_cents=1, sell_early=True, sell_worse_cents=5, most_eager="Normal", most_eager_main=None, max_loss_total=None)
 TOTAL = 50      # the total loss limit in percent, until the owner saves another
 FRESH, GIVE_UP, STALE, DEAREST = 5, 120, 180, Decimal(".99")      # seconds a bet stays worth copying; seconds before a missing order counts as never placed; seconds a balance is good enough to size a bet; never offers more than this
-BOTS, FIRST = ("solo", "main", "chance", "coinbase", "late98", "middle", "dip", "predict"), "solo"      # the ones it can follow. The limit test only guesses whether its offers would fill, so it isn't one
+BOTS, FIRST = ("solo", "main", "chance", "coinbase", "middle", "dip", "predict"), "solo"      # the ones it can follow. The limit test only guesses whether its offers would fill, so it isn't one
 MOVE_MONEY = "https://kalshi.com/account/exchange-indexes"
 def _fresh(): return dict(money=None, trouble="", at=0, part=None, others={}, seen={}, moved=None, move_trouble="", deposit_trouble="", move_wait=0, soon=False)
 _s, _lock, _now = requests.Session(), threading.RLock(), _fresh()
@@ -242,7 +242,7 @@ def plain(status, code, details):
 def best_offer(cost, rule, cfg, o, bot="main"):
     """The most it will pay per contract, on Kalshi's price steps: 0.1 cent below 10 and above 90 cents, 1 cent between. Never a price where the bot's own rule would say no."""
     from . import side, solo
-    most = solo.RULE["most"] if bot == "solo" else side.TESTS[bot][4] if bot == "late98" else 1 if rule != "main" else 1/(cfg if bot in ("main", "dip") else side.TESTS[bot][3])["main_rule"]["min_multiplier"]
+    most = solo.RULE["most"] if bot == "solo" else 1 if rule != "main" else 1/(cfg if bot in ("main", "dip") else side.TESTS[bot][3])["main_rule"]["min_multiplier"]
     cap = min(DEAREST, Decimal(str(round(most, 6))))
     p = min(Decimal(str(cost))+Decimal(str(o["max_worse_cents"]))/100, cap); step = Decimal(".01") if Decimal(".1") <= p <= Decimal(".9") else Decimal(".001")
     return p.quantize(step, ROUND_FLOOR)

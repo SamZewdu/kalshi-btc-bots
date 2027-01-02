@@ -18,7 +18,7 @@ main_rule:                  # enter ABOVE the multiplier
   min_gap_moves: 1          # 0 = off. 1 = the gap must also be as big as the distance BTC normally moves in the time left
 
 late_rule:                  # enter at or BELOW the multiplier, close to the end
-  enabled: true
+  enabled: false            # off since 1 Jan 2027, so the Main bot never buys below 1.2x. true turns it back on
   max_multiplier: 1.2
   min_gap_dollars: 300      # picked from past markets
   min_gap_moves: 1          # 0 = off. Same idea as above
@@ -57,7 +57,7 @@ rule_tests:                 # new rules tried on pretend money next to yours. Th
   enabled: true             # false turns them all off. Results are on the "Rule tests" page in Obsidian
   coinbase_price: true      # your rules, using Coinbase's price instead of Robinhood's
   middle_price: true        # your rules, using the middle price of the seven exchanges behind Kalshi's price
-  late_price_limit: true    # late rule only when the contract costs 98 cents or less
+  late_price_limit: false   # the Late at 98 cents bot. Shut down on 1 Jan 2027: it risked a lot to win a little
 
 chance_bot:                 # a second pretend bot, built like the one on GitHub. It doesn't affect the rules above
   enabled: true             # results are on the "Chance bot" page in Obsidian
@@ -131,7 +131,7 @@ hidden_bots:                # not shown on the page, but they keep running and c
   - winners                 # Winners bot
   - middle                  # Middle price
   - favorite                # Favorite bot
-  # others you can add: chance, coinbase, late98, limit, dip, solo, filter, ev, wide, gold, poly. The Main bot and the bot your real bets follow always show
+  # others you can add: chance, coinbase, limit, dip, solo, filter, ev, wide, gold, poly. The Main bot and the bot your real bets follow always show
 
 other_devices:              # opening the live page on another PC, phone or tablet
   can_look: false           # anyone on the same Wi-Fi can look, but only this Mac can move the sliders. true opens it

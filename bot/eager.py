@@ -6,7 +6,7 @@ import copy, json, threading
 from .strategy import ROOT
 FILE, PAST = ROOT/"data"/"eagerness.json", ROOT/"bot"/"eager_past.json"
 NAMES, SHARE, NORMAL = ["Very careful", "Careful", "Normal", "Eager", "Very eager"], [1.5, 1.25, 1, .75, .5], 2
-BOTS, _lock = ("main", "chance", "coinbase", "late98", "limit", "dip", "middle"), threading.Lock()
+BOTS, _lock = ("main", "chance", "coinbase", "limit", "dip", "middle"), threading.Lock()
 
 def levels():
     """{bot: 0 to 4}. Anything missing or unreadable counts as Normal."""

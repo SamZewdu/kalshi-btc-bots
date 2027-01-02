@@ -63,7 +63,7 @@ def page(rows):
     for k, t in TESTS.items():
         x = [r for r in rows if r["test"] == k and r["result"] and eager.at(r) == "Normal"]; n = len(x); f = lambda c: sum(float(r[c]) for r in x)
         out.append(f"| {t[0]} | {n} | " + (f"{sum(r['result'] == 'won' for r in x)/n:.1%} | {sum(float(r['cost'])+fee(float(r['cost'])) for r in x)/n:.1%} | {100*f('pnl')/f('contracts'):+.1f} cents | {cash(f('pnl'))} |" if n else "| | | |"))
-    out += ["", "Don't read much into this before a few hundred trades. The 98¢ test finds only about one trade a day.", ""] + [f"- **{t[0]}:** {t[1]}" for t in TESTS.values()]
+    out += ["", "Don't read much into this before a few hundred trades. The 98¢ test was shut down on 1 Jan 2027, because it risked a lot to win a little. Its past trades stay here.", ""] + [f"- **{t[0]}:** {t[1]}" for t in TESTS.values()]
     left_out = sum(1 for r in rows if r["result"] and eager.at(r) != "Normal")
     if left_out: out += ["", f"The table counts only bets made at the Normal setting, so the tests stay comparable. {left_out} finished bets were made at another setting."]
     out += ["", "## Latest trades", "", "| Time | Test | Rule | Side | Gap | Price | Result | Profit |", "|---|---|---|---|---|---|---|---|"]
