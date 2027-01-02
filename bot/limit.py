@@ -9,7 +9,7 @@ CSV, PAGE = ROOT/"data"/"limit_test.csv", ROOT/"vault"/"Limit order test.md"
 COLS = ["ticker","signal_at","rule","side","gap","minutes_left","now_contracts","now_cost","limit_price","limit_contracts","queue_ahead","filled","seconds_to_fill","result","now_pnl","limit_pnl","eager","need"]
 # Fixed on purpose, so changing your own rules doesn't mix two different tests together.
 RULES = dict(main_rule=dict(enabled=True, min_minutes_left=8, max_minutes_left=11, min_multiplier=1.2, min_gap_dollars=0, min_gap_moves=1),
-             late_rule=dict(enabled=True, min_minutes_left=2, max_minutes_left=5, max_multiplier=1.2, min_gap_dollars=300, min_gap_moves=0))
+             late_rule=dict(enabled=False, min_minutes_left=2, max_minutes_left=5, max_multiplier=1.2, min_gap_dollars=300, min_gap_moves=0))      # late rule off since 1 Jan 2027: it bet under 1.2x
 
 def filled(trades, side, price, queue, want):
     """How many of our contracts these trades would have filled. A trade past our price fills us fully; at our price, the queue goes first."""

@@ -85,9 +85,12 @@ def test_main_never_buys_below_its_lowest_multiplier():
     assert got and min(1/p for p, _ in got) > 1.2 and all(8 <= left <= 11 for _, left in got) and float(rm.best_offer(.833, "main", c, dict(max_worse_cents=5), "main")) <= 1/1.2
     assert guide.rules("main", c)["windows"] == [[11, 8]] and "nearly always win" not in str(guide.rules("main", c)) and "changed since" not in eager.choices("main", c)[2]["past"]+eager.choices("dip", c)[2]["past"]
 def test_page_says_what_late_bets_do_to_the_win_rate(monkeypatch):
-    from bot import view; row = lambda i, rule, cost, res: {**dict.fromkeys(ledger.COLS, ""), **dict(ticker=f"KXBTC15M-26DEC29{i:02d}45-45", entered=f"2026-12-29T{i:02d}:35:00-05:00", side="up", rule=rule, cost=cost, contracts=10, fee=.1, gap=60, minutes_left=9, result=res, pnl=1)}; real = ledger.read
-    rows = [row(1, "main", .8, "won"), row(2, "main", .8, "lost"), row(3, "late", .99, "won")]; monkeypatch.setattr(ledger, "read", lambda p=None: rows if p is None else []); said = lambda: view.bets(load_config())[1].get("main", "")
-    assert "1 of these were late bets" in said() and "Without them it won 50% of 2" in said(); rows.pop(); assert "late" not in said()
+    from bot import view; row = lambda i, rule, res: dict(bot="coinbase", rule=rule, result=res, would="", pnl=1, eager="Normal", price=.8, ticker=f"T{i}"); rows = [row(1, "main", "won"), row(2, "main", "lost"), row(3, "late", "won")]; real = view.bets; monkeypatch.setattr(view, "bets", lambda c: (rows, {}, real(c)[2])); said = lambda: next(b["late"] for b in view.state()["bots"] if b["key"] == "coinbase")
+    assert "1 of these were late bets" in said() and "Without them it won 50% of 2" in said(); rows.pop(); assert said() == ""
+def test_no_bot_has_a_rule_that_buys_under_the_lowest_multiplier():
+    """Sam, 1 Jan 2027: no more bets that risk a lot to win a little."""
+    from bot import guide, limit, side, view; c = load_config(); assert not any(r["enabled"] for r in (c["late_rule"], side.RULES["late_rule"], limit.test_config(c)["late_rule"]))
+    for k in ("main", "coinbase", "middle", "limit"): assert guide.rules(k, c)["windows"] == [[11, 8]] and "nearly always win" not in str(guide.rules(k, c)) and next(b["windows"] for b in view.state()["bots"] if b["key"] == k) == [[11, 8]]
 def test_late_at_98_is_shut_down_but_its_bets_are_kept(monkeypatch, tmp_path):
     from bot import coach, eager, real_money as rm, selling, side, view; c = load_config(); gone = lambda x: "late98" not in x
     assert gone(side.switched_on(c)) and gone([k for k, *_ in view.BOTS]) and gone(rm.BOTS) and gone(eager.BOTS) and gone(coach.MOVES) and gone(selling.books()) and not [k for k in coach.IDEAS if "late" in k]
@@ -138,7 +141,7 @@ def test_rule_tests():
     up, down = lambda c: (round(10/c, 2), c), lambda c: (round(10/(1-c), 2), round(1-c, 4)); go = lambda t, rh, cb, left, c, move=20: side.pick(t, dict(robinhood=rh, coinbase=cb), 50000, left, up(c), down(c), move)
     assert go("today", 50065, 50055, 9, .75)["side"] == "up" and go("coinbase", 50065, 50055, 9, .75) is None      # a normal move is $60 here, and only Robinhood is past it
     assert go("coinbase", 50001, 49935, 9, .25)["side"] == "down" and go("coinbase", 50065, None, 9, .75) is None
-    assert go("late98", 50310, 50300, 4, .98)["cost"] == .98 and go("late98", 50310, 50300, 4, .981) is None and go("today", 50310, 50300, 4, .995)["rule"] == "late"
+    assert go("late98", 50310, 50300, 4, .98)["cost"] == .98 and go("late98", 50310, 50300, 4, .981) is None and go("today", 50310, 50300, 4, .995) is None and go("middle", 50310, 50300, 4, .97) is None
     assert go("late98", 50065, 50055, 9, .75) is None                                                                # no main rule in the 98 cent test
     assert side.switched_on({}) == [] and side.switched_on(dict(rule_tests=dict(enabled=True, coinbase_price=True, late_price_limit=False))) == ["today", "coinbase"]
 def test_middle_price(monkeypatch):
@@ -163,7 +166,7 @@ def test_middle_price(monkeypatch):
 def test_rule_tests_settle(tmp_path, monkeypatch):
     from bot import side, feeds
     monkeypatch.setattr(side, "CSV", tmp_path/"r.csv"); monkeypatch.setattr(side, "PAGE", tmp_path/"r.md"); monkeypatch.setattr(feeds, "result", lambda t: ("yes", 50100))
-    r = [dict(ticker="X", entered="2026-12-27T13:00:00-07:00", **side.pick(t, dict(robinhood=50310, coinbase=50300), 50000, 4, (10.31, .97), (333, .03), 20)) for t in ("coinbase", "late98")]; side.settle(r)
+    r = [dict(ticker="X", entered="2026-12-27T13:00:00-07:00", **side.pick(t, dict(robinhood=50310, coinbase=50300), 50000, 4, (10.31, .97), (333, .03), 20)) for t in ("late98",)]; side.settle(r)
     assert all(x["pnl"] == .29 for x in r) and "| Late trades at 98¢ or less | 1 | 100.0% |" in (tmp_path/"r.md").read_text() and "| Your rules on 27 Dec | 0 |" in (tmp_path/"r.md").read_text()
 def O(**k):
     from bot import chance
@@ -293,7 +296,7 @@ def test_eager_reaches_every_bot(monkeypatch):
     from bot import side, chance, limit, feeds
     p = lambda t, gap, left=9, c=.75: side.pick(t, dict(robinhood=50000+gap, coinbase=50000+gap), 50000, left, (13, c), (13, round(1-c, 4)), 20); assert p("coinbase", 45) is None
     eager.save("coinbase", 3); r = p("coinbase", 46); assert r["eager"] == "Eager" and r["need"] == 45 and p("coinbase", 44) is None and p("today", 46) is None and p("today", 61)["eager"] == "Normal"      # the yardstick never moves
-    eager.save("coinbase", 4); assert p("coinbase", 151, 4, .97)["need"] == 150
+    eager.save("coinbase", 4); assert p("coinbase", 151, 4, .97) is None and p("coinbase", 31)["need"] == 30
     assert eager.edge(O())["min_edge_cents"] == 2; eager.save("chance", 4); assert eager.edge(O())["min_edge_cents"] == 1; eager.save("chance", 0); assert eager.edge(O())["min_edge_cents"] == 3
     monkeypatch.setattr(feeds, "robinhood", lambda: (50046, __import__("time").time())); monkeypatch.setattr(feeds, "book", lambda t: dict(up=[(.75, 1000)], down=[(.26, 1000)])); mk = dict(ticker="X", close_ts=__import__("time").time()+540, target=50000, move=20)
     assert limit.signal(eager.rules(limit.test_config(C), "limit"), mk) is None; eager.save("limit", 3); r = limit.signal(eager.rules(limit.test_config(C), "limit"), mk); assert r["eager"] == "Eager" and r["limit_price"] == .74

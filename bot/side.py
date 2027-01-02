@@ -8,10 +8,10 @@ CSV, PAGE = ROOT/"data"/"rule_tests.csv", ROOT/"vault"/"Rule tests.md"
 COLS = ["test","ticker","entered","rule","side","btc","target","gap","minutes_left","contracts","cost","multiplier","fee","result","settled_at","pnl","eager","need"]
 STAKE, SPREAD, MAX_AGE = 10, .03, 5
 RULES = dict(main_rule=dict(enabled=True, min_minutes_left=8, max_minutes_left=11, min_multiplier=1.2, min_gap_dollars=0, min_gap_moves=1),
-             late_rule=dict(enabled=True, min_minutes_left=1, max_minutes_left=5, max_multiplier=1.2, min_gap_dollars=300, min_gap_moves=1), price=dict(robinhood_offset=0))
-LATE_ONLY = copy.deepcopy(RULES); LATE_ONLY["main_rule"]["enabled"] = False
+             late_rule=dict(enabled=False, min_minutes_left=1, max_minutes_left=5, max_multiplier=1.2, min_gap_dollars=300, min_gap_moves=1), price=dict(robinhood_offset=0))      # the late rule is off since 1 Jan 2027: it bet under 1.2x, risking a lot to win a little
+LATE_ONLY = copy.deepcopy(RULES); LATE_ONLY["main_rule"]["enabled"] = False; LATE_ONLY["late_rule"]["enabled"] = True      # the 98 cent test, shut down
 # name: (title, what it does, whose BTC price, rules, most it may pay per contract, its switch in config.yaml)
-TESTS = {"today": ("Your rules on 27 Dec", "The main and late rules as you had them, with Robinhood's price. This is the yardstick for the others.", "robinhood", RULES, 1, None),
+TESTS = {"today": ("Your rules on 27 Dec", "The main rule as you had it, with Robinhood's price, and the late rule until 1 Jan 2027. This is the yardstick for the others.", "robinhood", RULES, 1, None),
          "coinbase": ("Coinbase's price", "The same rules, with Coinbase's price in place of Robinhood's.", "coinbase", RULES, 1, "coinbase_price"),
          "late98": ("Late trades at 98¢ or less", "Only the late rule, with Robinhood's price, and only when the contract costs 98¢ or less.", "robinhood", LATE_ONLY, .98, "late_price_limit"),
          "middle": ("Middle price", "The same rules, with the middle price of the seven exchanges behind Kalshi's price in place of Robinhood's. Started on 28 Dec 2026, later than the others.", "middle", RULES, 1, "middle_price")}
@@ -63,7 +63,7 @@ def page(rows):
     for k, t in TESTS.items():
         x = [r for r in rows if r["test"] == k and r["result"] and eager.at(r) == "Normal"]; n = len(x); f = lambda c: sum(float(r[c]) for r in x)
         out.append(f"| {t[0]} | {n} | " + (f"{sum(r['result'] == 'won' for r in x)/n:.1%} | {sum(float(r['cost'])+fee(float(r['cost'])) for r in x)/n:.1%} | {100*f('pnl')/f('contracts'):+.1f} cents | {cash(f('pnl'))} |" if n else "| | | |"))
-    out += ["", "Don't read much into this before a few hundred trades. The 98¢ test was shut down on 1 Jan 2027, because it risked a lot to win a little. Its past trades stay here.", ""] + [f"- **{t[0]}:** {t[1]}" for t in TESTS.values()]
+    out += ["", "Don't read much into this before a few hundred trades. The 98¢ test was shut down on 1 Jan 2027, because it risked a lot to win a little. Its past trades stay here. The other tests stopped making late trades, under 1.2x, on the same day.", ""] + [f"- **{t[0]}:** {t[1]}" for t in TESTS.values()]
     left_out = sum(1 for r in rows if r["result"] and eager.at(r) != "Normal")
     if left_out: out += ["", f"The table counts only bets made at the Normal setting, so the tests stay comparable. {left_out} finished bets were made at another setting."]
     out += ["", "## Latest trades", "", "| Time | Test | Rule | Side | Gap | Price | Result | Profit |", "|---|---|---|---|---|---|---|---|"]
