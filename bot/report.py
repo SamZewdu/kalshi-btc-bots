@@ -18,9 +18,9 @@ def luck(x, n=100000, seed=1):
 def summary(x):
     if not x: return {}
     n = len(x); p, avg = luck(x); f = lambda k: sum(float(t[k]) for t in x)
-    return dict(trades=n, won=sum(ledger.right(t) for t in x), win_rate=sum(ledger.right(t) for t in x) / n, needed=sum(float(t["cost"]) + fee(float(t["cost"])) for t in x) / n,
+    return dict(trades=n, won=sum(ledger.made(t) for t in x), win_rate=sum(ledger.made(t) for t in x) / n, needed=ledger.needed(x, sum(float(t["cost"]) + fee(float(t["cost"])) for t in x) / n),
                 profit=round(f("pnl"), 2), staked=round(sum(float(t["contracts"]) * float(t["cost"]) + float(t["fee"]) for t in x), 2), fees=round(f("fee"), 2), luck=round(p, 3), if_fair=round(avg, 2), up=sum(t["side"] == "up" for t in x),
-                up_won=sum(t["side"] == "up" and ledger.right(t) for t in x), best=max(float(t["pnl"]) for t in x), worst=min(float(t["pnl"]) for t in x))
+                up_won=sum(t["side"] == "up" and ledger.made(t) for t in x), best=max(float(t["pnl"]) for t in x), worst=min(float(t["pnl"]) for t in x))
 
 def bitcoin(lo, hi):
     """Coinbase price every 5 minutes."""

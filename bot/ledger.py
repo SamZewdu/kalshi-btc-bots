@@ -41,6 +41,13 @@ def finish(t, result):
 
 def right(t): return "won" in (t["result"], t.get("would"))      # it had picked the side that won, sold early or not
 
+def made(t): return float(t["pnl"] or 0) > 0      # what every page counts as won: it made money. A bet sold at a loss didn't, even if its side won in the end
+def needed(x, held):
+    """How often bets like these must make money to break even. held: the answer for bets that all hold to the end. Once some were sold early, it follows from the average win and loss."""
+    up, down = [float(t["pnl"]) for t in x if made(t)], [-float(t["pnl"] or 0) for t in x if not made(t)]
+    if not any(t["result"] == "sold" for t in x) or not up or sum(down) <= 0: return held
+    a, b = sum(up)/len(up), sum(down)/len(down); return b/(a+b)
+
 def day(t): return dt.datetime.fromisoformat(t["entered"]).date()
 
 def note(t):
@@ -63,14 +70,14 @@ def scoreboard(rows):
     done = [t for t in rows if t["result"]]
     def line(name, x):
         if not x: return f"| {name} | 0 | | | |"
-        n = len(x); w = sum(right(t) for t in x) / n
-        need = sum(float(t["cost"]) + fee(float(t["cost"])) for t in x) / n
+        n = len(x); w = sum(made(t) for t in x) / n
+        need = needed(x, sum(float(t["cost"]) + fee(float(t["cost"])) for t in x) / n)
         return f"| {name} | {n} | {w:.1%} | {need:.1%} | ${sum(float(t['pnl']) for t in x):+.2f} |"
     body = ["# Scoreboard", "", f"Pretend money. The bot rewrites this page every 15 minutes, when a market closes. Last update: {dt.datetime.now():%b %-d, %-I:%M %p}.", "",
             "| Rule | Finished trades | Won | Needed to break even | Profit |", "|---|---|---|---|---|", line("Both", done)]
     body += [line(r, [t for t in done if t["rule"] == r]) for r in ("main", "late")]
     early = [t for t in done if t["result"] == "sold" and t.get("would")]
-    if early: kept = sum(float(t["pnl"])-float(t["hold_pnl"]) for t in early); body += ["", f"It sold {len(early)} bets early. That made ${abs(kept):.2f} {'more' if kept >= 0 else 'less'} than holding them. Won counts a bet it sold as won if its side won in the end."]
+    if early: kept = sum(float(t["pnl"])-float(t["hold_pnl"]) for t in early); body += ["", f"It sold {len(early)} bets early. That made ${abs(kept):.2f} {'more' if kept >= 0 else 'less'} than holding them. Won counts only bets that made money, so a bet sold at a loss counts as lost."]
     body += eager.table(rows) + ["", "## Settings in use", ""] + settings() + ["", "## By day", "", "| Day | Trades | Profit |", "|---|---|---|"]
     for d in sorted({day(t) for t in done}, reverse=True):
         x = [t for t in done if day(t) == d]; body.append(f"| {d} | {len(x)} | ${sum(float(t['pnl']) for t in x):+.2f} |")

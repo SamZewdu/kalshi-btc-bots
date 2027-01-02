@@ -84,8 +84,14 @@ def test_main_never_buys_below_its_lowest_multiplier():
     got = [(k/1000, left) for level in range(5) for gap in (20, 90, 310, 900) for left in (.5, 1, 2, 4, 5, 6, 8, 9.5, 11, 13) for k in range(600, 1000, 3) if decide(eager.rules(c, "main", level), 50000+gap+c["price"]["robinhood_offset"], 50000, left, k/1000, 1-k/1000, 10)[0]]
     assert got and min(1/p for p, _ in got) > 1.2 and all(8 <= left <= 11 for _, left in got) and float(rm.best_offer(.833, "main", c, dict(max_worse_cents=5), "main")) <= 1/1.2
     assert guide.rules("main", c)["windows"] == [[11, 8]] and "nearly always win" not in str(guide.rules("main", c)) and "changed since" not in eager.choices("main", c)[2]["past"]+eager.choices("dip", c)[2]["past"]
+def test_won_means_it_made_money(monkeypatch):
+    """A bet sold at a loss is never a win, even if its side won in the end."""
+    from bot import view; x = [dict(result="won", would="", pnl=2), dict(result="won", would="", pnl=2), dict(result="sold", would="won", pnl=-4), dict(result="sold", would="lost", pnl=1)]
+    assert [ledger.made(t) for t in x] == [True, True, False, True] and ledger.right(x[2]); assert ledger.needed(x, .8) == pytest.approx(4/(4+5/3)) and ledger.needed(x[:2], .8) == .8 and ledger.needed([x[0], dict(result="lost", pnl=-8)], .8) == .8      # only sales change what it takes to break even
+    for more in (1, -3): y = x+[dict(result="sold", would="", pnl=more)]; assert (sum(map(ledger.made, y))/len(y) > ledger.needed(y, .8)) == (sum(t["pnl"] for t in y) > 0)
+    rows = [dict(bot="main", rule="main", eager="Normal", price=.8, ticker=f"T{i}", held=0, **t) for i, t in enumerate(x)]; real = view.bets; monkeypatch.setattr(view, "bets", lambda c: (rows, {}, real(c)[2])); b = view.state()["bots"][0]; assert b["won"] == 3 and b["finished"] == 4
 def test_page_says_what_late_bets_do_to_the_win_rate(monkeypatch):
-    from bot import view; row = lambda i, rule, res: dict(bot="coinbase", rule=rule, result=res, would="", pnl=1, eager="Normal", price=.8, ticker=f"T{i}"); rows = [row(1, "main", "won"), row(2, "main", "lost"), row(3, "late", "won")]; real = view.bets; monkeypatch.setattr(view, "bets", lambda c: (rows, {}, real(c)[2])); said = lambda: next(b["late"] for b in view.state()["bots"] if b["key"] == "coinbase")
+    from bot import view; row = lambda i, rule, res: dict(bot="coinbase", rule=rule, result=res, would="", pnl=1, eager="Normal", price=.8, ticker=f"T{i}"); rows = [row(1, "main", "won"), {**row(2, "main", "lost"), "pnl": -1}, row(3, "late", "won")]; real = view.bets; monkeypatch.setattr(view, "bets", lambda c: (rows, {}, real(c)[2])); said = lambda: next(b["late"] for b in view.state()["bots"] if b["key"] == "coinbase")
     assert "1 of these were late bets" in said() and "Without them it won 50% of 2" in said(); rows.pop(); assert said() == ""
 def test_no_bot_has_a_rule_that_buys_under_the_lowest_multiplier():
     """Sam, 1 Jan 2027: no more bets that risk a lot to win a little."""

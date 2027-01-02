@@ -61,5 +61,5 @@ def table(rows, pnl="pnl"):
     out = ["", "## By how eager it was", "", "| Setting | Finished bets | Won | Profit |", "|---|---|---|---|"]
     for n in NAMES:
         x = [r for r in done if at(r) == n]; total = sum(float(r[pnl]) for r in x)
-        if x: out.append(f"| {n} | {len(x)} | {sum('won' in (r['result'], r.get('would')) for r in x)/len(x):.0%} | {'-' if total < 0 else '+'}${abs(total):,.2f} |")
+        if x: out.append(f"| {n} | {len(x)} | {sum(float(r[pnl] or 0) > 0 for r in x)/len(x):.0%} | {'-' if total < 0 else '+'}${abs(total):,.2f} |")
     return out

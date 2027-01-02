@@ -17,7 +17,7 @@ def compare(a=None, b=None):
     if not b: return []
     first = min(feeds.iso(r["entered"]) for r in b); out = []
     for name, x in (("0.5¢ under (Positive EV bot)", since(a, first)), ("2.5¢ under (Wide EV bot)", since(b, first))):
-        n = sum(float(r["contracts"]) for r in x); k, m, lo, hi = ev.drift(x); out.append(dict(name=name, bets=len(x), won=sum(map(ledger.right, x)), cents=100*sum(float(r["pnl"]) for r in x)/n if n else 0, profit=round(sum(float(r["pnl"]) for r in x), 2), checks=k, later=m, lo=lo, hi=hi))
+        n = sum(float(r["contracts"]) for r in x); k, m, lo, hi = ev.drift(x); out.append(dict(name=name, bets=len(x), won=sum(map(ledger.made, x)), cents=100*sum(float(r["pnl"]) for r in x)/n if n else 0, profit=round(sum(float(r["pnl"]) for r in x), 2), checks=k, later=m, lo=lo, hi=hi))
     return out
 
 def table(rows):
