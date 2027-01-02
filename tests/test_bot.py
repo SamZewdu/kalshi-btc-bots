@@ -92,7 +92,8 @@ def test_won_means_it_made_money(monkeypatch):
     rows = [dict(bot="main", rule="main", eager="Normal", price=.8, ticker=f"T{i}", held=0, **t) for i, t in enumerate(x[:3])]; real = view.bets; monkeypatch.setattr(view, "bets", lambda c: (rows, {}, real(c)[2])); b = view.state()["bots"][0]; assert b["won"] == 2 == b["split"]["Normal"]["won"] and b["finished"] == 3      # its side won all three
 def test_page_says_what_late_bets_do_to_the_win_rate(monkeypatch):
     from bot import view; row = lambda i, rule, res: dict(bot="coinbase", rule=rule, result=res, would="", pnl=1, eager="Normal", price=.8, ticker=f"T{i}"); rows = [row(1, "main", "won"), {**row(2, "main", "lost"), "pnl": -1}, row(3, "late", "won")]; real = view.bets; monkeypatch.setattr(view, "bets", lambda c: (rows, {}, real(c)[2])); said = lambda: next(b["late"] for b in view.state()["bots"] if b["key"] == "coinbase")
-    assert "1 of these were late bets" in said() and "Without them it won 50% of 2" in said(); rows.pop(); assert said() == ""
+    card = lambda: next(b for b in view.state()["bots"] if b["key"] == "coinbase"); c = card(); assert "leaves out 1 old late bet that" in said() and "made +$1.00" in said() and (c["finished"], c["judged"], c["won"], c["profit"]) == (3, 2, 1, 1) and c["split"]["Normal"]["judged"] == 2; rows.pop(); assert said() == "" and card()["won"] == 1
+    rows[:] = [row(3, "late", "won")]; c = card(); assert (c["finished"], c["judged"], c["won"], c["needed"]) == (1, 0, 0, None)
 def test_no_bot_has_a_rule_that_buys_under_the_lowest_multiplier():
     """Sam, 1 Jan 2027: no more bets that risk a lot to win a little."""
     from bot import guide, limit, side, view; c = load_config(); assert not any(r["enabled"] for r in (c["late_rule"], side.RULES["late_rule"], limit.test_config(c)["late_rule"]))
